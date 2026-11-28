@@ -102,7 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv,
     dataDir,
     dbPath,
-    appVersion: '0.1.0',
+    appVersion: '1.0.0',
     appBaseUrl,
   };
 }

@@ -1,6 +1,6 @@
 {
   "name": "cloudnest",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "CloudNest - a self-hosted personal cloud-storage aggregator (working name, subject to owner approval).",
   "type": "module",
