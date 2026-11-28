@@ -332,7 +332,7 @@ export function createApp(options: {
   app.use(filesRouter({ queries, csrf, folders, trash, notifications, uploads, mirror, deletions, versions }));
 
   // WebDAV Class 1 endpoint (/webdav/*) for native OS drive mounting
-  app.use(webdavRouter({ db: options.db, downloads, folders }));
+  app.use(webdavRouter({ db: options.db, downloads, folders, trash, queries, tunnelRunning: tunnelActive }));
 
   // Roadmap Phase 5: per-provider reliability metrics for the health badge
   // (admin-only inside the router — accounts are admin knowledge).
@@ -386,7 +386,7 @@ export function createApp(options: {
   };
   app.use(settingsRouter({
     queries, csrf, settings, appVersion: options.appVersion, dataDir: options.dataDir,
-    port: options.port, appBaseUrl: options.appBaseUrl, instanceId, tunnelStatus: () => tunnel.status(),
+    port: options.port, appBaseUrl: options.appBaseUrl, instanceId, tunnelRunning: tunnelActive, tunnelStatus: () => tunnel.status(),
   }));
   const scrubber = new ScrubberService(options.db);
   const alerts = new AlertService(settings);

@@ -13,7 +13,17 @@ import type { SettingsService } from '../settings/settings-service.js';
 import type Database from 'better-sqlite3';
 import { revokeGrantsForLink } from '../shares/unlock-gate.js';
 import { makeLimiterKey } from '../middleware/limiter-key.js';
-import { parseSingleRange, RangeError_, type ResolvedRange } from '../downloads/range.js';
+import { parseSingleRange, RangeError_, safeContentType, type ResolvedRange } from '../downloads/range.js';
+import { waitForDrainOrClose } from './webdav.js';
+
+const SAFE_INLINE_MIMES = new Set([
+  'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif',
+  'application/pdf', 'text/plain',
+]);
+function isSafeInlineMime(mime: string): boolean {
+  const base = mime.split(';')[0]!.trim().toLowerCase();
+  return SAFE_INLINE_MIMES.has(base) || base.startsWith('video/') || base.startsWith('audio/');
+}
 
 /** Phase 4 read/mutation scope: admins see everything, members only their own. */
 function principalOwnerOrNull(principal: Principal): string | null {
@@ -385,12 +395,15 @@ export function publicSharesRouter(deps: {
       const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined;
       const range = rangeHeader ? parseSingleRange(rangeHeader, file.sizeBytes) : null;
 
-      const inline = req.query['inline'] === '1' || req.query['inline'] === 'true';
-      const disposition = inline ? file.disposition.replace(/^attachment;/i, 'inline;') : file.disposition;
+      const safeMime = safeContentType(file.mimeType);
+      const inlineRequested = req.query['inline'] === '1' || req.query['inline'] === 'true';
+      const allowInline = inlineRequested && isSafeInlineMime(safeMime);
+      const disposition = allowInline ? file.disposition.replace(/^attachment;/i, 'inline;') : file.disposition;
 
-      res.set('Content-Type', file.mimeType ?? 'application/octet-stream');
+      res.set('Content-Type', safeMime);
       res.set('Content-Disposition', disposition);
       res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Content-Security-Policy', 'sandbox');
       res.set('Accept-Ranges', 'bytes');
       if (range) {
         res.status(206);
@@ -407,7 +420,7 @@ export function publicSharesRouter(deps: {
       });
       for await (const chunk of deps.streamSharedFile(auth.fileId, controller.signal, range)) {
         if (controller.signal.aborted) break;
-        if (!res.write(chunk)) await new Promise<void>((resolve) => res.once('drain', () => resolve()));
+        if (!res.write(chunk)) await waitForDrainOrClose(res, controller.signal);
       }
       if (!controller.signal.aborted) res.end();
       else res.destroy();

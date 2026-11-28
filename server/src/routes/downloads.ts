@@ -6,6 +6,7 @@ import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
 import { requirePrincipal, type Principal } from '../middleware/require-admin.js';
 import { sanitizeDisplayName, ChunkMathError } from '../uploads/chunk-math.js';
+import { waitForDrainOrClose } from './webdav.js';
 
 /**
  * Download routes (M10.c).
@@ -138,8 +139,8 @@ export function downloadsRouter(deps: {
         for await (const chunk of deps.downloads.stream(prepared, controller.signal)) {
           if (controller.signal.aborted) break;
           if (!res.write(chunk)) {
-            // respect backpressure: wait for the socket to drain
-            await new Promise<void>((resolve) => res.once('drain', () => resolve()));
+            // respect backpressure without leaking on abrupt client disconnect
+            await waitForDrainOrClose(res, controller.signal);
           }
         }
         if (!controller.signal.aborted) res.end();

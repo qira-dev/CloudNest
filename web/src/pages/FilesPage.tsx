@@ -362,9 +362,18 @@ export function FilesPage({ initialSearch = '', onGoToCloudAccounts, onGoToUploa
             failed++;
             continue;
           }
-          const planData = planRes.data as { jobId: string; chunks: Array<{ chunkIndex: number; offsetBytes: number; sizeBytes: number }> };
+          const planData = planRes.data as {
+            jobId: string;
+            chunkCount?: number;
+            allocations?: Array<{ chunkIndex: number; offsetBytes: number; sizeBytes: number }>;
+          };
+          const allocations = planData.allocations ?? [];
+          if (allocations.length === 0 || (planData.chunkCount !== undefined && allocations.length !== planData.chunkCount)) {
+            failed++;
+            continue;
+          }
           let ok = true;
-          for (const c of planData.chunks ?? []) {
+          for (const c of allocations) {
             const slice = file.slice(c.offsetBytes, c.offsetBytes + c.sizeBytes);
             const putRes = await api.uploadChunkRaw(planData.jobId, c.chunkIndex, slice);
             if (putRes.status < 200 || putRes.status >= 300) {

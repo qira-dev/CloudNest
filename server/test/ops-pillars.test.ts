@@ -16,6 +16,7 @@ import { ScrubberService } from '../src/maintenance/scrubber-service.js';
 import { FileVersionService, MAX_VERSIONS_PER_FILE } from '../src/files/version-service.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 import { AlertService } from '../src/alerts/alert-service.js';
+import { isPrivateOrReservedIp } from '../src/routes/settings.js';
 
 function makeTempDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cloudnest-ops-'));
@@ -31,7 +32,7 @@ function makeTempDb() {
   };
 }
 
-test('Pillar 1: Recovery Kit exports, verifies, unwraps, and rejects tampering or wrong passphrase', () => {
+test('Pillar 1: Recovery Kit exports, verifies, unwraps, and rejects tampering, wrong passphrase, or DoS KDF params', () => {
   const key = crypto.randomBytes(32);
   const pass = 'Super-Strong-Passphrase-2026!';
 
@@ -58,11 +59,16 @@ test('Pillar 1: Recovery Kit exports, verifies, unwraps, and rejects tampering o
   tampered.cipher.ciphertextB64 = Buffer.alloc(32, 0xaa).toString('base64');
   assert.throws(() => unwrapRecoveryKit(tampered, pass));
 
+  // DoS guard: reject unbounded scrypt p/N parameters immediately
+  const dosKit = structuredClone(kit);
+  dosKit.kdf.p = 100000;
+  assert.throws(() => unwrapRecoveryKit(dosKit, pass), /out of safe bounds/);
+
   const unwrapped = unwrapRecoveryKit(kit, pass);
   assert.ok(crypto.timingSafeEqual(unwrapped, key));
 });
 
-test('Pillar 2: Integrity Scrubber detects disconnected primary and auto-heals via healthy mirror', () => {
+test('Pillar 2: Integrity Scrubber detects disconnected primary and auto-heals via active M0015 mirror', () => {
   const { db, cleanup } = makeTempDb();
   try {
     const now = new Date().toISOString();
@@ -83,33 +89,36 @@ test('Pillar 2: Integrity Scrubber detects disconnected primary and auto-heals v
       `INSERT INTO file_chunks (id, file_id, chunk_index, offset_bytes, size_bytes, sha256, state, created_at, updated_at)
        VALUES ('chunk-1', 'file-1', 0, 0, 1024, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'uploaded', ?, ?)`,
     ).run(now, now);
+    // Real M0015 mirror layout: BOTH primary and mirror have is_active = 1
     db.prepare(
-      `INSERT INTO chunk_placements (id, chunk_id, provider_account_id, remote_object_id, state, is_active, created_at, updated_at)
-       VALUES ('pl-bad', 'chunk-1', 'acc-bad', 'obj-1', 'verified', 1, ?, ?)`,
+      `INSERT INTO chunk_placements (id, chunk_id, provider_account_id, remote_object_id, state, is_active, placement_role, created_at, updated_at)
+       VALUES ('pl-bad', 'chunk-1', 'acc-bad', 'obj-1', 'verified', 1, 'primary', ?, ?)`,
     ).run(now, now);
     db.prepare(
-      `INSERT INTO chunk_placements (id, chunk_id, provider_account_id, remote_object_id, state, is_active, created_at, updated_at)
-       VALUES ('pl-good', 'chunk-1', 'acc-good', 'obj-2', 'verified', 0, ?, ?)`,
+      `INSERT INTO chunk_placements (id, chunk_id, provider_account_id, remote_object_id, state, is_active, placement_role, created_at, updated_at)
+       VALUES ('pl-good', 'chunk-1', 'acc-good', 'obj-2', 'verified', 1, 'mirror', ?, ?)`,
     ).run(now, now);
 
     const scrubber = new ScrubberService(db);
     const report = scrubber.runScrub({ autoHeal: true });
     assert.equal(report.filesScanned, 1);
-    assert.equal(report.chunksScanned, 1);
+    assert.equal(report.chunksScanned, 1, 'mirrored chunk must not be double-counted');
     assert.equal(report.healedChunks, 1);
     assert.equal(report.atRiskChunks, 0);
     assert.equal(report.healthyChunks, 1);
 
-    const activePlacement = db
-      .prepare('SELECT id FROM chunk_placements WHERE chunk_id = ? AND is_active = 1')
-      .get('chunk-1') as { id: string };
-    assert.equal(activePlacement.id, 'pl-good');
+    const activePrimary = db
+      .prepare("SELECT id, placement_role FROM chunk_placements WHERE chunk_id = ? AND is_active = 1")
+      .all('chunk-1') as Array<{ id: string; placement_role: string }>;
+    assert.equal(activePrimary.length, 1);
+    assert.equal(activePrimary[0]!.id, 'pl-good');
+    assert.equal(activePrimary[0]!.placement_role, 'primary');
   } finally {
     cleanup();
   }
 });
 
-test('Pillar 6: File Versioning caps retention at 5 and restores previous state safely', () => {
+test('Pillar 6: File Versioning caps retention at 5 and restores previous state atomically', () => {
   const { db, cleanup } = makeTempDb();
   try {
     const now = new Date().toISOString();
@@ -119,12 +128,12 @@ test('Pillar 6: File Versioning caps retention at 5 and restores previous state 
     ).run(now);
 
     const svc = new FileVersionService(db);
-    const v1 = svc.createSnapshot('file-v', 'admin');
+    const v1 = svc.createSnapshot('file-v', 'usr_admin');
     assert.ok(v1 && v1.versionNumber === 1);
 
     for (let i = 2; i <= 6; i++) {
       db.prepare('UPDATE files SET original_name = ?, size_bytes = ? WHERE id = ?').run(`report-v${i}.pdf`, i * 500, 'file-v');
-      svc.createSnapshot('file-v', 'admin');
+      svc.createSnapshot('file-v', 'usr_admin');
     }
 
     const list = svc.listVersions('file-v');
@@ -133,7 +142,7 @@ test('Pillar 6: File Versioning caps retention at 5 and restores previous state 
     assert.equal(list[list.length - 1]!.versionNumber, 2);
 
     const targetV2 = list[list.length - 1]!;
-    const restored = svc.restoreVersion('file-v', targetV2.id, 'admin');
+    const restored = svc.restoreVersion('file-v', targetV2.id, 'usr_admin');
     assert.equal(restored.restored, true);
     assert.equal(restored.versionNumber, 2);
 
@@ -172,5 +181,14 @@ test('Pillar 4: AlertService respects disabled state and validates alert setting
     assert.equal(skipped.receipts.length, 0);
   } finally {
     cleanup();
+  }
+});
+
+test('SSRF defense: isPrivateOrReservedIp blocks loopback, metadata, RFC1918, ULA, and IPv4-mapped IPv6', () => {
+  for (const ip of ['127.0.0.1', '169.254.169.254', '10.0.0.1', '172.16.0.5', '192.168.1.1', '100.64.0.1', '::1', '::ffff:127.0.0.1', 'fc00::1', 'fe80::1']) {
+    assert.equal(isPrivateOrReservedIp(ip), true, `${ip} must be blocked`);
+  }
+  for (const ip of ['1.1.1.1', '8.8.8.8', '93.184.216.34', '2606:4700:4700::1111']) {
+    assert.equal(isPrivateOrReservedIp(ip), false, `${ip} must be allowed`);
   }
 });

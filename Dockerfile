@@ -1,9 +1,9 @@
 # CloudNest Enterprise Multi-Stage Dockerfile
-# Stage 1: Build Application
+# Stage 1: Build Application & Native Dependencies
 FROM node:24-bookworm-slim AS builder
 WORKDIR /app
 
-# Install native build tools for better-sqlite3 compilation
+# Native build tools for better-sqlite3 compilation (kept out of runtime image)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     make \
@@ -15,9 +15,9 @@ COPY package*.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run build
+RUN npm run build && npm prune --omit=dev
 
-# Stage 2: Production Runtime
+# Stage 2: Minimal Hardened Production Runtime
 FROM node:24-bookworm-slim AS runner
 WORKDIR /app
 
@@ -29,7 +29,6 @@ ENV NODE_ENV=production \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Non-root service user for container hardening
@@ -37,19 +36,19 @@ RUN groupadd -g 1001 cloudnest && \
     useradd -u 1001 -g cloudnest -s /bin/bash -m cloudnest && \
     mkdir -p /data && chown -R cloudnest:cloudnest /data /app
 
-COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
-
-# Copy pre-compiled production artifacts from builder
+# Copy compiled production artifacts, frontend bundle (web/dist), and prebuilt prod node_modules
+COPY --from=builder --chown=cloudnest:cloudnest /app/package*.json ./
+COPY --from=builder --chown=cloudnest:cloudnest /app/node_modules ./node_modules
 COPY --from=builder --chown=cloudnest:cloudnest /app/dist ./dist
+COPY --from=builder --chown=cloudnest:cloudnest /app/web/dist ./web/dist
+COPY --from=builder --chown=cloudnest:cloudnest /app/bin ./bin
 COPY --from=builder --chown=cloudnest:cloudnest /app/scripts ./scripts
-COPY --from=builder --chown=cloudnest:cloudnest /app/server/src ./server/src
 
 USER cloudnest
 VOLUME ["/data"]
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -f http://127.0.0.1:8787/api/health || exit 1
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8787) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "dist/server/src/index.js"]

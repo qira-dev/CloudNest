@@ -3,12 +3,16 @@ import type Database from 'better-sqlite3';
 /**
  * Storage Integrity Scrubber & Auto-Heal Service.
  *
- * Scans active files, chunks, and provider placements to detect:
- *  1. Chunks whose active placement sits on a disconnected/unhealthy account.
- *  2. Auto-Heal: if a healthy mirror placement exists on a connected account,
- *     atomically promotes that mirror to active primary (`is_active = 1`).
- *  3. At-risk chunks with no healthy replica remaining.
- *  4. Orphan placements belonging to deleted files or removed accounts.
+ * Scans active completed files and groups all active (`is_active = 1`)
+ * placements per chunk (both `primary` and `mirror` replicas from M0015):
+ *  1. Healthy: at least one active primary placement is on a connected account
+ *     in state `uploaded` or `verified`.
+ *  2. Auto-Heal: if the primary is unhealthy/missing AND a healthy active
+ *     `mirror` placement exists on a connected account, atomically deactivates
+ *     the broken primary (`is_active = 0`) and promotes the healthy active
+ *     mirror to `placement_role = 'primary'`. Never promotes stale `is_active = 0` rows.
+ *  3. At-Risk: zero healthy active placements remain for the chunk.
+ *  4. Orphans: counts placements on deleted files still in uploaded/verified/deletion_pending.
  */
 
 export interface ScrubFinding {
@@ -33,22 +37,33 @@ export interface ScrubReport {
   findings: ScrubFinding[];
 }
 
-interface ActiveChunkRow {
+interface JoinedChunkPlacementRow {
   file_id: string;
   original_name: string;
   chunk_id: string;
   chunk_index: number;
   placement_id: string | null;
-  provider_account_id: string | null;
-  account_status: string | null;
+  placement_role: string | null;
   placement_state: string | null;
+  provider: string | null;
+  display_label: string | null;
+  account_status: string | null;
 }
 
-interface MirrorCandidateRow {
-  id: string;
-  provider_account_id: string;
-  provider: string;
-  display_label: string;
+interface ChunkGroup {
+  fileId: string;
+  fileName: string;
+  chunkId: string;
+  chunkIndex: number;
+  placements: Array<{
+    id: string;
+    role: string;
+    state: string;
+    provider: string;
+    displayLabel: string;
+    accountStatus: string;
+    healthy: boolean;
+  }>;
 }
 
 export class ScrubberService {
@@ -71,6 +86,7 @@ export class ScrubberService {
         .get() as { n: number }
     ).n;
 
+    // Single batch query (zero N+1) across all active placements per chunk
     const rows = this.db
       .prepare(
         `SELECT
@@ -79,9 +95,11 @@ export class ScrubberService {
            c.id AS chunk_id,
            c.chunk_index,
            p.id AS placement_id,
-           p.provider_account_id,
-           pa.status AS account_status,
-           p.state AS placement_state
+           p.placement_role,
+           p.state AS placement_state,
+           pa.provider,
+           pa.display_label,
+           pa.status AS account_status
          FROM files f
          JOIN file_chunks c ON c.file_id = f.id
          LEFT JOIN chunk_placements p ON p.chunk_id = c.id AND p.is_active = 1
@@ -89,71 +107,102 @@ export class ScrubberService {
          WHERE f.state = 'completed' AND f.trashed_at IS NULL
          ORDER BY f.id, c.chunk_index`,
       )
-      .all() as ActiveChunkRow[];
+      .all() as JoinedChunkPlacementRow[];
 
-    const findHealthyMirror = this.db.prepare(
-      `SELECT p.id, p.provider_account_id, pa.provider, pa.display_label
-       FROM chunk_placements p
-       JOIN provider_accounts pa ON pa.id = p.provider_account_id
-       WHERE p.chunk_id = ?
-         AND p.is_active = 0
-         AND p.state IN ('uploaded', 'stored', 'verified')
-         AND pa.status = 'connected'
-       LIMIT 1`,
-    );
+    const groups = new Map<string, ChunkGroup>();
+    for (const r of rows) {
+      let g = groups.get(r.chunk_id);
+      if (!g) {
+        g = {
+          fileId: r.file_id,
+          fileName: r.original_name,
+          chunkId: r.chunk_id,
+          chunkIndex: r.chunk_index,
+          placements: [],
+        };
+        groups.set(r.chunk_id, g);
+      }
+      if (r.placement_id) {
+        const healthy =
+          r.account_status === 'connected' &&
+          (r.placement_state === 'uploaded' || r.placement_state === 'verified');
+        g.placements.push({
+          id: r.placement_id,
+          role: r.placement_role ?? 'primary',
+          state: r.placement_state ?? 'unknown',
+          provider: r.provider ?? 'unknown',
+          displayLabel: r.display_label ?? 'unknown',
+          accountStatus: r.account_status ?? 'missing',
+          healthy,
+        });
+      }
+    }
 
-    const promotePlacement = this.db.transaction((chunkId: string, newPlacementId: string) => {
+    const promoteMirrorToPrimary = this.db.transaction((unhealthyPrimaryIds: string[], healthyMirrorId: string) => {
       const now = new Date().toISOString();
+      for (const badId of unhealthyPrimaryIds) {
+        this.db
+          .prepare('UPDATE chunk_placements SET is_active = 0, updated_at = ? WHERE id = ?')
+          .run(now, badId);
+      }
       this.db
-        .prepare('UPDATE chunk_placements SET is_active = 0, updated_at = ? WHERE chunk_id = ? AND is_active = 1')
-        .run(now, chunkId);
-      this.db
-        .prepare('UPDATE chunk_placements SET is_active = 1, updated_at = ? WHERE id = ?')
-        .run(now, newPlacementId);
+        .prepare("UPDATE chunk_placements SET placement_role = 'primary', is_active = 1, updated_at = ? WHERE id = ?")
+        .run(now, healthyMirrorId);
     });
 
     let healthyChunks = 0;
     let healedChunks = 0;
     let atRiskChunks = 0;
 
-    for (const row of rows) {
-      const primaryOk =
-        row.placement_id !== null &&
-        row.account_status === 'connected' &&
-        (row.placement_state === 'uploaded' || row.placement_state === 'stored' || row.placement_state === 'verified');
-
-      if (primaryOk) {
+    for (const g of groups.values()) {
+      const healthyPrimary = g.placements.find((p) => p.role === 'primary' && p.healthy);
+      if (healthyPrimary) {
         healthyChunks++;
         continue;
       }
 
-      const mirror = findHealthyMirror.get(row.chunk_id) as MirrorCandidateRow | undefined;
-      if (mirror && autoHeal) {
-        promotePlacement(row.chunk_id, mirror.id);
+      const healthyMirror = g.placements.find((p) => p.role === 'mirror' && p.healthy);
+      if (healthyMirror && autoHeal) {
+        const badPrimaries = g.placements.filter((p) => p.role === 'primary' && !p.healthy).map((p) => p.id);
+        promoteMirrorToPrimary(badPrimaries, healthyMirror.id);
         healedChunks++;
         healthyChunks++;
         if (findings.length < 100) {
           findings.push({
             severity: 'healed',
-            fileId: row.file_id,
-            fileName: row.original_name,
-            chunkId: row.chunk_id,
-            chunkIndex: row.chunk_index,
-            detail: `Auto-healed by promoting healthy mirror on ${mirror.provider} (${mirror.display_label})`,
+            fileId: g.fileId,
+            fileName: g.fileName,
+            chunkId: g.chunkId,
+            chunkIndex: g.chunkIndex,
+            detail: `Auto-healed by promoting healthy active mirror on ${healthyMirror.provider} (${healthyMirror.displayLabel}) to primary`,
+          });
+        }
+      } else if (healthyMirror && !autoHeal) {
+        // Chunk is still readable via its active mirror, but primary needs healing
+        healthyChunks++;
+        if (findings.length < 100) {
+          findings.push({
+            severity: 'at_risk',
+            fileId: g.fileId,
+            fileName: g.fileName,
+            chunkId: g.chunkId,
+            chunkIndex: g.chunkIndex,
+            detail: `Primary placement unhealthy; active mirror on ${healthyMirror.provider} (${healthyMirror.displayLabel}) available (enable Auto-Heal to promote)`,
           });
         }
       } else {
         atRiskChunks++;
         if (findings.length < 100) {
+          const primary = g.placements.find((p) => p.role === 'primary');
           findings.push({
             severity: 'at_risk',
-            fileId: row.file_id,
-            fileName: row.original_name,
-            chunkId: row.chunk_id,
-            chunkIndex: row.chunk_index,
-            detail: row.placement_id === null
+            fileId: g.fileId,
+            fileName: g.fileName,
+            chunkId: g.chunkId,
+            chunkIndex: g.chunkIndex,
+            detail: !primary
               ? 'No active placement found for chunk'
-              : `Primary account is ${row.account_status ?? 'missing'} (placement ${row.placement_state ?? 'unknown'})${mirror ? ' — healthy mirror available (enable auto-heal)' : ' — no healthy mirror'}`,
+              : `Primary account is ${primary.accountStatus} (placement ${primary.state}) — no healthy active mirror`,
           });
         }
       }
@@ -166,7 +215,7 @@ export class ScrubberService {
            FROM chunk_placements p
            JOIN file_chunks c ON c.id = p.chunk_id
            JOIN files f ON f.id = c.file_id
-           WHERE f.state = 'deleted' AND p.state IN ('stored', 'verified')`,
+           WHERE f.state = 'deleted' AND p.state IN ('uploaded', 'verified', 'deletion_pending')`,
         )
         .get() as { n: number }
     ).n;
@@ -176,7 +225,7 @@ export class ScrubberService {
       durationMs: Date.now() - started,
       autoHealEnabled: autoHeal,
       filesScanned: activeFilesCount,
-      chunksScanned: rows.length,
+      chunksScanned: groups.size,
       healthyChunks,
       healedChunks,
       atRiskChunks,

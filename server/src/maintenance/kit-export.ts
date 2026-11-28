@@ -30,10 +30,15 @@ export interface RecoveryKitV1 {
   };
 }
 
-const SCRYPT_N = 16384;
+const SCRYPT_N = 65536;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
+const SCRYPT_MAXMEM = 128 * 1024 * 1024;
 const MIN_PASSPHRASE_LENGTH = 12;
+
+function isPowerOfTwo(n: number): boolean {
+  return Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
+}
 
 /** Short non-reversible fingerprint (first 16 hex chars of SHA-256) for UI display & matching. */
 export function masterKeyFingerprint(masterKey: Buffer): string {
@@ -58,6 +63,7 @@ export function exportRecoveryKit(
     N: SCRYPT_N,
     r: SCRYPT_R,
     p: SCRYPT_P,
+    maxmem: SCRYPT_MAXMEM,
   });
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', derivedKey, iv);
@@ -105,6 +111,23 @@ export function unwrapRecoveryKit(kit: unknown, passphrase: string): Buffer {
     throw new Error('Passphrase is required');
   }
 
+  if (
+    typeof k.kdf.saltB64 !== 'string' ||
+    typeof k.cipher.ivB64 !== 'string' ||
+    typeof k.cipher.tagB64 !== 'string' ||
+    typeof k.cipher.ciphertextB64 !== 'string'
+  ) {
+    throw new Error('Corrupted recovery kit encoding');
+  }
+  const { N, r, p } = k.kdf;
+  if (
+    !isPowerOfTwo(N) || N < 16384 || N > 131072 ||
+    !Number.isInteger(r) || r < 8 || r > 16 ||
+    !Number.isInteger(p) || p < 1 || p > 4
+  ) {
+    throw new Error('Recovery kit KDF parameters out of safe bounds');
+  }
+
   const salt = Buffer.from(k.kdf.saltB64, 'base64');
   const iv = Buffer.from(k.cipher.ivB64, 'base64');
   const tag = Buffer.from(k.cipher.tagB64, 'base64');
@@ -115,9 +138,10 @@ export function unwrapRecoveryKit(kit: unknown, passphrase: string): Buffer {
   }
 
   const derivedKey = crypto.scryptSync(passphrase, salt, 32, {
-    N: k.kdf.N,
-    r: k.kdf.r,
-    p: k.kdf.p,
+    N,
+    r,
+    p,
+    maxmem: SCRYPT_MAXMEM,
   });
 
   try {
