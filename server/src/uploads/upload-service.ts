@@ -55,7 +55,7 @@ export class CapacityInsufficientError extends UploadError {
 }
 
 /** Providers whose connector can stream uploads (Phase 5: mirror targets draw from the same set). */
-export const PROVIDER_UPLOAD_READY = new Set(['google_drive', 'dropbox', 'onedrive', 'pcloud', 's3']);
+export const PROVIDER_UPLOAD_READY = new Set(['google_drive', 'dropbox', 'onedrive', 'pcloud', 'mega', 's3']);
 
 /** §9: approved Step-4 per-account cap for chunks in flight (global cap is client-side). */
 export const MAX_PER_ACCOUNT_INFLIGHT = 2;

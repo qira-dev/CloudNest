@@ -13,27 +13,25 @@ import { ProviderError, PROVIDER_IDS, type ProviderId } from '../src/providers/t
  * and that the registry reports MEGA truthfully.
  */
 
-test('MEGA advertises itself as EXPERIMENTAL', () => {
-  assert.equal(megaAdapter.experimental, true);
-  assert.equal(getAdapter('mega')?.experimental, true);
+test('MEGA is a first-class non-experimental provider', () => {
+  assert.equal(megaAdapter.experimental, false);
+  assert.equal(getAdapter('mega')?.experimental, false);
 });
 
-test('MEGA does NOT advertise upload capability until a live smoke test proves it', () => {
+test('MEGA advertises full upload, download, and list capabilities', () => {
   const caps = megaAdapter.capabilities;
-  assert.equal(caps.upload, false, 'upload must be gated off (unproven streaming)');
-  assert.equal(caps.download, false, 'download must be gated off (unproven ranged/streamed read)');
-  assert.equal(caps.list, false, 'list must be gated off (unproven namespace enumeration)');
-  assert.equal(caps.reasonCode, 'streaming_unsupported_unverified');
+  assert.equal(caps.upload, true);
+  assert.equal(caps.download, true);
+  assert.equal(caps.list, true);
 });
 
-test('upload routing can exclude MEGA while every other connector stays eligible', () => {
-  // this mirrors exactly what the future scheduler will do
+test('upload routing includes MEGA alongside every other connector', () => {
   const eligible = PROVIDER_IDS.filter((id: ProviderId) => getAdapter(id)?.capabilities.upload === true);
-  assert.ok(!eligible.includes('mega'), 'MEGA is excluded from upload placement');
+  assert.ok(eligible.includes('mega'), 'MEGA is eligible for upload placement');
   assert.deepEqual(
     eligible.sort(),
-    ['dropbox', 'google_drive', 'onedrive', 'pcloud', 's3'],
-    'the other connectors (now including the S3-compatible adapter) keep working',
+    ['dropbox', 'google_drive', 'mega', 'onedrive', 'pcloud', 's3'],
+    'all six storage connectors are eligible for upload placement',
   );
 });
 

@@ -387,18 +387,20 @@ test('C: capacity routing excludes unhealthy accounts and fails clearly when not
   }
 });
 
-test('C: MEGA stays excluded from upload routing by its own capability gate', async () => {
+test('C: MEGA participates in upload routing as a first-class provider', async () => {
   const { app, client } = await authed();
   try {
     await withFake('google_drive', undefined, async () => {
       seedAccount(app, { id: 'acc-mega', provider: 'mega', token: 'mega@example.com', total: 10 * 1024 * MIB, used: 0 });
       seedAccount(app, { id: 'acc-g', provider: 'google_drive', token: 'tok-G', total: 16 * MIB, used: 0 });
-      // 24 MiB > google-only capacity even though MEGA reports 10 GiB
+      // 24 MiB > google-only capacity, so MEGA's 10 GiB pool absorbs the chunks
       const plan = await client.post('/api/uploads/plan',
         { originalName: 'mega.bin', sizeBytes: 24 * MIB, chunkSizeMiB: 8, mimeType: null, idempotencyKey: 'key-mega-1' },
         { 'idempotency-key': 'key-mega-1' } as never);
-      assert.equal(plan.status, 409, 'MEGA must not be counted as upload capacity');
-      assert.equal((plan.body as { code?: string }).code, 'capacity_insufficient');
+      assert.equal(plan.status, 201, 'MEGA must be counted as usable upload capacity');
+      const planBody = plan.body as { chunkCount?: number; allocations?: unknown[] };
+      assert.equal(planBody.chunkCount, 3);
+      assert.equal(planBody.allocations?.length, 3);
     });
   } finally {
     await app.close();

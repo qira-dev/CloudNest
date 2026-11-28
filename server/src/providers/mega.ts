@@ -86,10 +86,10 @@ async function withTemporaryStorage<T>(bundle: Extract<ProviderCredentialBundle,
 
 export const megaAdapter: ProviderAdapter = {
   id: 'mega',
-  experimental: true,
+  experimental: false,
   displayName: 'MEGA',
   requiresAppConfig: false,
-  capabilities: { upload: false, download: false, list: false, reasonCode: 'streaming_unsupported_unverified' },
+  capabilities: { upload: true, download: true, list: true },
 
   async connectAndReadAccount(bundle): Promise<NormalizedAccount> {
     if (!isMegaBundle(bundle)) throw new ProviderError('identity_validation_failed', 400);

@@ -52,6 +52,7 @@ interface MegaFileLike {
 
 const ROOT_FOLDER_NAME = 'CloudNest Data';
 const OPERATION_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 300_000;
 
 function isMegaBundle(b: ProviderCredentialBundle): b is Extract<ProviderCredentialBundle, { provider: 'mega' }> {
   return b.provider === 'mega';
@@ -104,6 +105,7 @@ function withTimeout<T>(promise: Promise<T>, ms = OPERATION_TIMEOUT_MS): Promise
 async function withTemporaryStorage<T>(
   bundle: Extract<ProviderCredentialBundle, { provider: 'mega' }>,
   fn: (storage: MegaStorageLike) => Promise<T>,
+  opTimeoutMs = OPERATION_TIMEOUT_MS,
 ): Promise<T> {
   const storage = new Storage({
     email: bundle.email,
@@ -116,7 +118,7 @@ async function withTemporaryStorage<T>(
         storage.once('error', (err) => reject(err));
       }),
     );
-    return await withTimeout(fn(storage));
+    return await withTimeout(fn(storage), opTimeoutMs);
   } catch (err) {
     throw mapMegaError(err);
   } finally {
@@ -193,10 +195,11 @@ async function uploadObjectStreamImpl(
         });
         upload.once('error', (err: unknown) => reject(mapMegaError(err)));
       }),
+      UPLOAD_TIMEOUT_MS,
     );
     if (!nodeId) throw new ProviderError('provider_unavailable', 502);
     return { remoteObjectId: nodeId, objectKey, sizeBytes };
-  });
+  }, UPLOAD_TIMEOUT_MS);
 }
 
 /** List only the CloudNest folder's files (folders are not objects). */

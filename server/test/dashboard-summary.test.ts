@@ -155,16 +155,16 @@ test('stale or unknown quota is excluded from totals and reported as unusable', 
   }
 });
 
-test('an experimental provider never counts as usable space even with a current quota', async () => {
+test('MEGA counts as usable storage capacity when connected with a current quota', async () => {
   const { app, client } = await authed();
   try {
     seedAccount(app.dbPath, { id: 'mega1', provider: 'mega', total: 100 * MIB, used: 0, quotaStatus: 'current', checkedAt: '2026-10-14T05:00:00.000Z' });
     const s = await summary(client);
-    assert.equal(s.storage.knownAccounts, 0, 'MEGA is not upload-ready, so it is not usable capacity');
-    assert.equal(s.storage.usableBytes, null);
+    assert.equal(s.storage.knownAccounts, 1, 'MEGA is upload-ready and counts as usable capacity');
+    assert.ok(typeof s.storage.usableBytes === 'number' && s.storage.usableBytes > 0);
     const mega = s.accountsDetailed.find((a) => a.id === 'mega1')!;
-    assert.equal(mega.usableBytes, null);
-    assert.equal(mega.quotaTotalBytes, 100 * MIB, 'its real quota is still reported for display');
+    assert.ok(typeof mega.usableBytes === 'number' && mega.usableBytes > 0);
+    assert.equal(mega.quotaTotalBytes, 100 * MIB, 'its real quota is reported for display');
   } finally {
     await app.close();
   }

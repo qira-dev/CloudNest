@@ -20,7 +20,7 @@ const PROVIDER_SUBTITLES: Record<string, string> = {
   onedrive: 'Microsoft OneDrive storage via OAuth',
   pcloud: 'pCloud US / EU storage via OAuth',
   s3: 'Cloudflare R2, Backblaze B2, Wasabi, AWS S3, MinIO',
-  mega: 'MEGA cloud storage via email & password (Beta — quota & identity)',
+  mega: 'MEGA cloud storage via email, password & optional 2FA',
 };
 
 export function ConnectStorageDrawer({
@@ -432,7 +432,7 @@ export function ConnectStorageDrawer({
           ) : (
             <form className="upload-form" onSubmit={(e) => void handleConnectMega(e)}>
               <p className="muted small" style={{ marginTop: 0 }}>
-                MEGA is experimental (identity & quota only; uploads/downloads are currently gated off).
+                Connect your MEGA account with email, password, and 2FA code (if enabled). Credentials are encrypted locally.
               </p>
               <label htmlFor="mega-d-email">MEGA Email</label>
               <input id="mega-d-email" type="email" required value={megaEmail} onChange={(e) => setMegaEmail(e.target.value)} />

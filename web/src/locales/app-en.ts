@@ -65,7 +65,7 @@ export const appEn = {
     chooserTitle: 'How will you use CloudNest?',
     chooserDesc: 'Pick what fits — you can switch anytime from the sidebar.',
     personal: 'Personal',
-    personalDesc: 'Your own OAuth accounts: Google Drive, Dropbox, OneDrive, pCloud (MEGA experimental).',
+    personalDesc: 'Your own cloud accounts: Google Drive, Dropbox, OneDrive, pCloud, and MEGA.',
     business: 'Business',
     businessDesc: 'S3-compatible buckets with access keys — browser-direct chunk transfers.',
     switchAria: 'UI mode',

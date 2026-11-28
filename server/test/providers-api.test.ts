@@ -34,7 +34,7 @@ test('provider catalog requires admin and never returns secrets', async () => {
     assert.equal(google.callbackUri, 'http://127.0.0.1:8787/api/providers/google_drive/oauth/callback');
     // MEGA experimental + no app config
     const mega = providers.find((p) => p['id'] === 'mega') as { experimental: boolean; requiresAppConfig: boolean; callbackUri: null };
-    assert.equal(mega.experimental, true);
+    assert.equal(mega.experimental, false);
     assert.equal(mega.requiresAppConfig, false);
     assert.equal(mega.callbackUri, null);
   } finally {

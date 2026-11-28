@@ -213,7 +213,7 @@ function buildProviderSlots(accounts: AccountDetail[], tier: 'personal' | 'busin
       provider, label, status, statusKey,
       usedBytes, totalBytes,
       unlimited,
-      experimental: provider === 'mega',
+      experimental: false,
       action: allDisconnected ? 'connect' : 'manage',
     });
   }
