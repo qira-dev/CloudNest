@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Activity, AlertCircle, CheckCircle2, CloudCog, Download, Globe,
-  Server, Share2, ShieldCheck, SlidersHorizontal, UploadCloud, Users,
+  Activity, AlertCircle, Building2, CheckCircle2, CloudCog, Download, Globe,
+  Server, Share2, ShieldCheck, SlidersHorizontal, UploadCloud, User, Users,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { useUiMode } from '../ui-mode-context.js';
 import { ChangePasswordPanel } from './AuthPages.js';
 import { UsersPanel } from './UsersPanel.js';
 import { ProviderSetupCard } from '../components/ProviderSetupCard.js';
@@ -74,8 +75,18 @@ interface BackupInfo {
   appVersion: string;
 }
 
-export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCloudAccounts?: () => void; initialSection?: SectionKey } = {}) {
+export function SettingsPage({
+  onGoToCloudAccounts,
+  initialSection,
+  onRequestModeSwitch,
+}: {
+  onGoToCloudAccounts?: () => void;
+  initialSection?: SectionKey;
+  onRequestModeSwitch?: (target: 'personal' | 'business') => void;
+} = {}) {
   const { t, tf, locale, setLocale } = useI18n();
+  const { uiMode, setUiMode } = useUiMode();
+  const activeMode = uiMode ?? 'personal';
   const [section, setSection] = useState<SectionKey>(initialSection ?? 'general');
   const [focusProviderSetup, setFocusProviderSetup] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -346,7 +357,10 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
         {([
           { label: 'Workspace', keys: ['general', 'upload', 'downloads', 'sharing'] as SectionKey[] },
           { label: 'Cloud & Network', keys: ['domain', 'providerSetup'] as SectionKey[] },
-          { label: 'Security & Access', keys: ['users', 'security'] as SectionKey[] },
+          {
+            label: 'Security & Access',
+            keys: (activeMode === 'business' ? ['users', 'security'] : ['security']) as SectionKey[],
+          },
           { label: 'System', keys: ['system', 'diagnostics'] as SectionKey[] },
         ]).map((group) => {
           const iconFor = (k: SectionKey) => {
@@ -437,6 +451,49 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
               {LOCALES.map((id) => <option key={id} value={id}>{LOCALE_NAMES[id]}</option>)}
             </select>
             <p className="muted small">{t.settings.general.languageNote}</p>
+          </div>
+        </section>
+
+        <section className="card" style={{ marginTop: 16 }}>
+          <h2>Workspace Mode</h2>
+          <p className="muted small">
+            Your workspace stays in the mode you chose during setup. Switch here anytime without losing any files or connected storage accounts.
+          </p>
+          <div className="workspace-mode-grid" role="group" aria-label={t.uiMode.switchAria}>
+            <button
+              type="button"
+              className={`workspace-mode-card${activeMode === 'personal' ? ' active' : ''}`}
+              aria-pressed={activeMode === 'personal'}
+              onClick={() => {
+                if (activeMode === 'personal') return;
+                if (onRequestModeSwitch) onRequestModeSwitch('personal');
+                else setUiMode('personal');
+              }}
+            >
+              <div className="workspace-mode-head">
+                <User size={18} aria-hidden="true" />
+                <strong>{t.uiMode.personal}</strong>
+                {activeMode === 'personal' && <span className="workspace-mode-active-pill">Active</span>}
+              </div>
+              <span className="muted small">{t.uiMode.personalDesc}</span>
+            </button>
+            <button
+              type="button"
+              className={`workspace-mode-card${activeMode === 'business' ? ' active' : ''}`}
+              aria-pressed={activeMode === 'business'}
+              onClick={() => {
+                if (activeMode === 'business') return;
+                if (onRequestModeSwitch) onRequestModeSwitch('business');
+                else setUiMode('business');
+              }}
+            >
+              <div className="workspace-mode-head">
+                <Building2 size={18} aria-hidden="true" />
+                <strong>{t.uiMode.business}</strong>
+                {activeMode === 'business' && <span className="workspace-mode-active-pill">Active</span>}
+              </div>
+              <span className="muted small">{t.uiMode.businessDesc}</span>
+            </button>
           </div>
         </section>
         </div>

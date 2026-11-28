@@ -533,7 +533,6 @@ export default function App() {
         onNavigate={(item) => navigate(item)}
         health={health}
         uiMode={uiMode}
-        onRequestModeSwitch={(target) => void requestModeSwitch(target)}
         theme={theme}
         onToggleTheme={() => setTheme(toggleTheme())}
       />
@@ -790,6 +789,7 @@ export default function App() {
               key={settingsSection}
               initialSection={settingsSection}
               onGoToCloudAccounts={() => navigate('Cloud Accounts')}
+              onRequestModeSwitch={(target) => void requestModeSwitch(target)}
             />
           ) : active === 'Cloud Accounts' ? (
             <CloudAccountsPage onGoToSettings={() => navigate('Settings')} />

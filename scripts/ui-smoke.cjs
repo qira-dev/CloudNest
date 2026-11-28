@@ -96,20 +96,27 @@ async function postJson(apiPath, body, phase) {
     await page.waitForSelector('.shell', { timeout: 15000 });
     console.log('SMOKE PASS [1/9] Login → Shell');
 
-    // 2. Dashboard & Mode Switching (Personal ↔ Business)
+    // 2. Dashboard & Mode Switching via Settings → General (Personal ↔ Business)
     await page.waitForSelector('.mode-filter', { timeout: 15000 });
-    const segments = await page.$$('.mode-filter button');
-    if (segments.length !== 1) fail(`mode chip has ${segments.length} buttons, expected 1`);
-    await page.click('.mode-pill .mode-seg:has-text("Business")');
+    const segmentCount = await page.locator('.mode-filter button').count();
+    if (segmentCount !== 1) fail(`mode chip has ${segmentCount} buttons, expected 1`);
+    if (await page.$('.mode-pill')) fail('sidebar should not render legacy .mode-pill toggle');
+    const settingsNav = await page.$('.nav .nav-item:has-text("Settings")');
+    await settingsNav.click();
+    await page.waitForSelector('.workspace-mode-grid', { timeout: 15000 });
+    await page.click('.workspace-mode-card:has-text("Business")');
     await page.waitForFunction(
-      () => document.querySelector('.mode-filter button')?.textContent?.includes('Business'),
+      () => document.querySelector('.sidebar-mode-badge')?.textContent?.includes('Business'),
       { timeout: 15000 },
     );
-    await page.click('.mode-pill .mode-seg:has-text("Personal")');
+    await page.click('.workspace-mode-card:has-text("Personal")');
     await page.waitForFunction(
-      () => document.querySelector('.mode-filter button')?.textContent?.includes('Personal'),
+      () => document.querySelector('.sidebar-mode-badge')?.textContent?.includes('Personal'),
       { timeout: 15000 },
     );
+    const dashNav = await page.$('.nav .nav-item:has-text("Dashboard")');
+    await dashNav.click();
+    await page.waitForSelector('.mode-filter', { timeout: 15000 });
     console.log('SMOKE PASS [2/9] Dashboard & Tier Context Switch');
 
     // 3. Navigate every main sidebar section & verify clean render

@@ -33,7 +33,6 @@ export function AppSidebar({
   onNavigate,
   health,
   uiMode,
-  onRequestModeSwitch,
   theme,
   onToggleTheme,
 }: {
@@ -45,7 +44,6 @@ export function AppSidebar({
   onNavigate: (item: NavItem) => void;
   health: { status: string; version: string } | null;
   uiMode: 'personal' | 'business';
-  onRequestModeSwitch: (target: 'personal' | 'business') => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
 }) {
@@ -114,23 +112,9 @@ export function AppSidebar({
             {health ? tf(t.shell.status.connected, { version: health.version }) : t.shell.status.down}
           </span>
         </span>
-        <div className="mode-pill" role="group" aria-label={t.uiMode.switchAria}>
-          <button
-            type="button"
-            className={`mode-seg${uiMode === 'personal' ? ' active' : ''}`}
-            aria-pressed={uiMode === 'personal'}
-            onClick={() => onRequestModeSwitch('personal')}
-          >
-            {t.uiMode.personal}
-          </button>
-          <button
-            type="button"
-            className={`mode-seg${uiMode === 'business' ? ' active' : ''}`}
-            aria-pressed={uiMode === 'business'}
-            onClick={() => onRequestModeSwitch('business')}
-          >
-            {t.uiMode.business}
-          </button>
+        <div className="sidebar-mode-badge" title="Change workspace mode in Settings → General">
+          <span className="muted small">Workspace:</span>{' '}
+          <strong>{uiMode === 'business' ? t.uiMode.business : t.uiMode.personal}</strong>
         </div>
         <button
           type="button"

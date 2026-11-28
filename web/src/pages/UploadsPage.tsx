@@ -779,7 +779,7 @@ export function UploadsPage() {
           <label htmlFor="upload-tier">{t.uploads.tierLabel}</label>
           <div id="upload-tier" className="upload-pool-pill" role="status">
             <strong>{tier === 'personal' ? t.uploads.tierPersonal : t.uploads.tierBusiness}</strong>
-            <span className="muted small"> · Controlled by sidebar Personal / Business switch</span>
+            <span className="muted small"> · Change in Settings → General</span>
           </div>
           <p className="muted small upload-chunk-note">{t.uploads.tierNote}</p>
           <label htmlFor="upload-chunk-size">{t.uploads.maxChunkSize} (split threshold)</label>
