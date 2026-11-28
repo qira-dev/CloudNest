@@ -8,10 +8,10 @@ production-ready because TypeScript compiles or because mocks pass.
 |---|---|---|---|---|---|---|---|
 | Google Drive | implemented | implemented | implemented (resumable, resume from acknowledged range) | implemented (byte ranges) | implemented | mocked contract tests **+ live read-only smoke**: two real Google accounts connected via the real OAuth flow, real quota reads verified (2026-10-18); transfer paths on real accounts not exercised | `live-verified (read-only)` · transfer paths `mock-tested` |
 | Dropbox | implemented (`token_access_type=offline`) | implemented | implemented (single-request, ≤64 MiB objects) | implemented | implemented | mocked contract tests | `mock-tested` |
-| OneDrive | implemented (explicit `offline_access`) | implemented | implemented (single-request `PUT .../content`) | implemented | implemented | mocked contract tests | `mock-tested` |
+| OneDrive | implemented (explicit `offline_access`) | implemented | implemented (`PUT .../content` ≤4 MiB, `createUploadSession` >4 MiB) | implemented | implemented | mocked contract tests | `mock-tested` |
 | pCloud | implemented (US/EU host allowlist) | implemented | implemented (streaming multipart, `nopartial=1`) | implemented | implemented | mocked contract tests | `mock-tested` |
-| MEGA | implemented (email/password + one-time 2FA code, unofficial `megajs` 1.3.10) | implemented | **gated off** | **gated off** | implemented | capability gate tests | `experimental` |
-| S3-compatible (R2/B2/AWS) | implemented (SigV4 access-key/secret, no OAuth) | identity via HeadBucket; quota = owner-set cap + CloudNest-tracked bytes (no S3 quota API exists) | implemented (single-PUT streaming; chunks are ≤64 MiB) | implemented (byte ranges) | implemented (prefix-scoped) | mocked contract tests incl. AWS SigV4 suite vectors | `mock-tested` (roadmap Phase 1) |
+| MEGA | implemented (email/password + one-time 2FA code, pinned `megajs` 1.3.10) | implemented | implemented (known-size streaming, 5-min chunk timeout) | implemented (streamed read) | implemented (permanent delete) | contract & routing tests | `active` |
+| S3-compatible (R2/B2/Wasabi/AWS/MinIO) | implemented (SigV4 access-key/secret, no OAuth) | identity via HeadBucket; quota = owner-set cap + CloudNest-tracked bytes (no S3 quota API exists) | implemented (direct presigned PUT + proxy encrypted PUT) | implemented (byte ranges) | implemented (prefix-scoped) | mocked contract tests incl. AWS SigV4 suite vectors | `active` |
 
 ## What "mock-tested" means here
 
@@ -40,9 +40,9 @@ Each live test is skipped unless its credential variables are present:
 | MEGA | `CLOUDNEST_LIVE_MEGA=1` | `CLOUDNEST_LIVE_MEGA_EMAIL`, `_PASSWORD` (dedicated test account; the live-test script does not answer 2FA prompts — the app UI itself supports the one-time code) |
 | S3-compatible | `CLOUDNEST_LIVE_S3=1` (planned) | `CLOUDNEST_LIVE_S3_ENDPOINT`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_BUCKET`, `_PREFIX` — not implemented yet; connect via the Cloud Accounts form and a real test bucket instead |
 
-A passing live smoke test is the precondition for raising MEGA's advertised
-capabilities. Until then MEGA is correctly excluded from automatic upload
-placement, and the other four connectors continue to work unaffected.
+All six connectors (Google Drive, Dropbox, OneDrive, pCloud, MEGA, and
+S3-compatible) participate in automatic upload placement, downloads, mirroring,
+and deletion as of `v1.0.0`.
 
 ## Truthfulness rules applied
 

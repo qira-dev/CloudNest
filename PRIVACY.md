@@ -63,7 +63,7 @@ provider credentials at rest.
 ## Your cloud providers are separate
 
 When you connect Google Drive, Dropbox, OneDrive, pCloud, an S3-compatible
-bucket (or MEGA, which is experimental), data inside those accounts is covered
+bucket (or MEGA), data inside those accounts is covered
 by **the provider's own terms and privacy policy**, not this document.
 CloudNest authenticates with the credentials you supply; it does not ship,
 host, or share provider application credentials — you register the OAuth

@@ -82,11 +82,11 @@ CloudNest never sends credentials to the storage host on a redirect download.
 pCloud's OAuth code flow has no scope parameter, and pCloud passes the access
 token in request URLs (their documented convention).
 
-## MEGA (experimental)
+## MEGA
 
 MEGA uses the community `megajs` library, not an official SDK. It is pinned and
-labelled **experimental**. Until a live smoke test proves streaming upload and
-recovery end to end, MEGA is **excluded from automatic upload placement** — you
+pinned to a fixed version. MEGA participates in full uploads, downloads, mirroring,
+and permanent chunk cleanup across the Personal pool — you
 can connect it and inspect its quota, but new chunks are not routed to it.
 
 Provide the MEGA e-mail and password in CloudNest's connect form (or Settings

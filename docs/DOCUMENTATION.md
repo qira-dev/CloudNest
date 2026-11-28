@@ -3,7 +3,7 @@
 CloudNest is a self-hosted personal cloud-storage aggregator. It keeps file
 **metadata** in a local SQLite database and file **content** as chunk objects
 inside **your own** cloud accounts (Google Drive, Dropbox, OneDrive, pCloud;
-S3-compatible buckets for the business tier; MEGA experimentally). Large files
+S3-compatible buckets for the business tier, plus MEGA). Large files
 are split into app-managed chunks, placed across eligible accounts, and
 reconstructed byte-for-byte on download — a full file is never stored on, or
 staged on, the CloudNest host.
@@ -20,7 +20,7 @@ This guide explains day-to-day use. For installing and running, see
 2. **First run** — the first-run screen asks you to create the administrator
    password. There is no default password.
 3. **Configure a provider** — each provider needs an OAuth application you
-   register yourself, except S3 (access/secret keys) and MEGA (experimental,
+   register yourself, except S3 (access/secret keys) and MEGA (email/password,
    email/password with optional one-time 2FA code). CloudNest's connect
    wizard shows the exact callback address to copy and links to the right
    console; credentials can also be managed in Settings → Provider Setup.
@@ -152,7 +152,7 @@ counts and mark-all-read are live.
   accounts have not been exercised here. Every other connector is verified
   against mocks and synthetic fixtures only (evidence status:
   [PROVIDER_STATUS.md](../PROVIDER_STATUS.md)).
-- MEGA is **experimental**: it cannot participate in uploads yet.
+- MEGA participates in uploads, downloads, mirroring, and deletion using pinned `megajs`.
 - Continuous folder-sync is not implemented (the Uploads page says so
   explicitly).
 - Two-factor authentication (TOTP) for signing into CloudNest itself is not

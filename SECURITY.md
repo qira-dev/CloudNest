@@ -49,7 +49,7 @@ strangers; every member is someone the administrator chose to trust.
 - Attacks that require an attacker to already control the host (they would
   own the database and the credential key).
 - Social-engineering of the cloud provider accounts themselves.
-- The experimental MEGA connector beyond the honest capability gate
+- Third-party unofficial MEGA SDK (`megajs`) upstream protocol changes
   documented in `PROVIDER_STATUS.md`.
 
 ## Hardening recommendations for operators

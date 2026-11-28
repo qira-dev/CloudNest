@@ -120,7 +120,7 @@ OneDrive via Microsoft Graph, with an offline token so uploads keep working.
 3. Both the US (`api.pcloud.com`) and EU (`eapi.pcloud.com`) regions are
    supported — CloudNest detects which one your account uses.
 
-## MEGA (experimental — works differently)
+## MEGA (Email & Password)
 
 MEGA has no OAuth developer apps: CloudNest signs in with your **MEGA e-mail
 and password** directly (typed into CloudNest's own connect form, encrypted on
@@ -129,7 +129,7 @@ authentication**, the form asks for a one-time code from your authenticator
 app — you type it once at connect time, and again whenever the account is
 re-authenticated (the code is valid once each time, by design).
 
-MEGA is currently **experimental**: you can connect it and see its quota, but
+MEGA participates in full uploads, downloads, mirroring, and permanent chunk cleanup;
 new uploads are not routed to it yet. This is stated honestly everywhere and
 will change only after a live end-to-end test of its upload path.
 

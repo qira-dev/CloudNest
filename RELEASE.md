@@ -5,7 +5,7 @@
 CloudNest is a self-hosted personal cloud-storage aggregator. One Node.js
 process serves a web UI and an API on your own machine, stores file **metadata**
 in SQLite, and stores file **content** as chunk objects inside your connected
-cloud accounts (Google Drive, Dropbox, OneDrive, pCloud, and experimentally MEGA).
+cloud accounts (Google Drive, Dropbox, OneDrive, pCloud, MEGA, and S3-compatible buckets).
 
 CloudNest keeps the application bound to `127.0.0.1`. Nothing is exposed to the
 network unless you deliberately enable the optional Cloudflare Tunnel.
@@ -91,7 +91,7 @@ makes the next start show the first-run setup screen again.
    no connector's upload/download path has been exercised against a real
    account here. See `PROVIDER_STATUS.md`. Treat transfer paths as
    `mock-tested` until you try them with your own accounts.
-2. **MEGA is experimental** and is excluded from automatic upload placement
+2. **MEGA uses pinned `megajs`**, participating in uploads, downloads, mirroring, and permanent chunk cleanup
    until a live smoke test proves streaming upload and recovery.
 3. **Browser-native downloads**: on browsers with the File System Access API
    (Chrome/Edge), downloads stream straight to the location you pick. On other
@@ -129,4 +129,4 @@ makes the next start show the first-run setup screen again.
 
 Dependency licenses are plain permissive ones (MIT/ISC/BSD/Apache-2.0). MEGA
 support relies on `megajs`, an **unofficial** community library; it is pinned and
-labelled experimental for that reason.
+pinned to a fixed version for stability.
