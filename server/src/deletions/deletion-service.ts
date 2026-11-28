@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { makeProviderQueries } from '../db/provider-queries.js';
 import { getAdapter } from '../providers/registry.js';
+import { loadValidAccountBundle } from '../providers/auth-refresh.js';
 import { ProviderError } from '../providers/types.js';
 import type { CredentialsStore } from '../providers/credentials-store.js';
 import type { ShareService } from '../shares/share-service.js';
@@ -96,13 +97,14 @@ export class DeletionService {
     const root = this.db
       .prepare('SELECT remote_root_id FROM provider_account_roots WHERE provider_account_id = ?')
       .get(account.id) as { remote_root_id: string } | undefined;
-    const row = this.providerQ.getAccount.get(account.id) as Parameters<CredentialsStore['loadAccountBundle']>[0] | undefined;
-    if (!row) return 'cleanup_pending';
-    const bundle = this.store.loadAccountBundle(row);
-    if (!bundle) return 'cleanup_pending';
-    const appConfig = account.provider === 'mega' || account.provider === 'pcloud'
-      ? undefined
-      : this.store.getConfig(account.provider)?.config ?? undefined;
+    let valid;
+    try {
+      valid = await loadValidAccountBundle(this.db, this.store, account.id);
+    } catch {
+      return 'failed';
+    }
+    if (!valid) return 'cleanup_pending';
+    const { bundle, appConfig } = valid;
     try {
       await adapter.deleteAppObject(bundle, root?.remote_root_id ?? '', placement.remoteObjectId, appConfig);
       recordProviderCall(account.provider, true, null);

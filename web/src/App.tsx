@@ -1,41 +1,47 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle, Bell, CheckCircle2, ChevronDown, Cloud, CloudUpload, Download, Folder, House,
   Link, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, UserRound, UsersRound, X,
 } from 'lucide-react';
-import { api, refreshCsrfToken } from './api.js';
+import { api, refreshCsrfToken, setUnauthorizedHandler } from './api.js';
 import { TransferDock, type DownloadDockJob, type UploadDockJob } from './components/TransferDock.js';
+import { AppSidebar } from './components/AppSidebar.js';
 import { FirstRunPage, LoginPage } from './pages/EntryPage.js';
 import { ChangePasswordPanel, ChangeUsernamePanel } from './pages/AuthPages.js';
-import { CloudAccountsPage } from './pages/CloudAccountsPage.js';
-import { UploadsPage } from './pages/UploadsPage.js';
-import { FilesPage } from './pages/FilesPage.js';
-import { DashboardPage } from './pages/DashboardPage.js';
-import { DownloadsPage } from './pages/DownloadsPage.js';
-import { SharedLinksPage } from './pages/SharedLinksPage.js';
-import { SettingsPage } from './pages/SettingsPage.js';
-import { Dialog, EmptyState, ToastProvider, formatDateTime, feedItemLine } from './components/ui.js';
+import { Dialog, EmptyState, SkeletonRows, ToastProvider, formatDateTime, feedItemLine } from './components/ui.js';
 import { FileActionsProvider } from './components/FileActionsProvider.js';
 import { LanguageMenu } from './components/LanguageMenu.js';
 import { ModeChooser } from './components/ModeChooser.js';
+import { CommandPalette } from './components/CommandPalette.js';
 import { useI18n } from './i18n-context.js';
 import { useUiMode } from './ui-mode-context.js';
 import { readStoredDockCollapsed, storeDockCollapsed } from './dock-state.js';
 import { formatBytes, plural } from './i18n.js';
 import { currentTheme, toggleTheme } from './theme.js';
 import { setConfirmDestructivePreference, ConfirmHost } from './confirm.js';
+import { NAV_ITEMS, parseRoute, pushRoute, replaceRoute, type NavItem, type SettingsRouteSection } from './router.js';
 
-const NAV_ITEMS = [
-  'Dashboard',
-  'Files',
-  'Uploads',
-  'Downloads',
-  'Shared Links',
-  'Cloud Accounts',
-  'Settings',
-] as const;
-
-type NavItem = (typeof NAV_ITEMS)[number];
+const CloudAccountsPage = lazy(() =>
+  import('./pages/CloudAccountsPage.js').then((m) => ({ default: m.CloudAccountsPage })),
+);
+const UploadsPage = lazy(() =>
+  import('./pages/UploadsPage.js').then((m) => ({ default: m.UploadsPage })),
+);
+const FilesPage = lazy(() =>
+  import('./pages/FilesPage.js').then((m) => ({ default: m.FilesPage })),
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage.js').then((m) => ({ default: m.DashboardPage })),
+);
+const DownloadsPage = lazy(() =>
+  import('./pages/DownloadsPage.js').then((m) => ({ default: m.DownloadsPage })),
+);
+const SharedLinksPage = lazy(() =>
+  import('./pages/SharedLinksPage.js').then((m) => ({ default: m.SharedLinksPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage.js').then((m) => ({ default: m.SettingsPage })),
+);
 
 /** Internal nav identity → catalog key (labels are translated, keys are not). */
 const NAV_KEYS: Record<NavItem, keyof import('./i18n.js').AppStrings['nav']> = {
@@ -84,7 +90,8 @@ export default function App() {
   const { t, tf, locale } = useI18n();
   const { uiMode, setUiMode } = useUiMode();
   const [authState, setAuthState] = useState<AuthState>('loading');
-  const [active, setActive] = useState<NavItem>('Dashboard');
+  const [initialRoute] = useState(() => parseRoute(window.location.pathname));
+  const [active, setActive] = useState<NavItem>(initialRoute.nav);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [health, setHealth] = useState<Health | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -98,7 +105,23 @@ export default function App() {
   // Roadmap Phase 3: the full principal (role decides nav + admin surfaces).
   const [principal, setPrincipal] = useState<PrincipalInfo | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'general' | 'users'>('general');
+  const [settingsSection, setSettingsSection] = useState<SettingsRouteSection>(initialRoute.settingsSection);
+
+  const navigate = useCallback((next: NavItem, section: SettingsRouteSection = 'general') => {
+    setActive(next);
+    if (next === 'Settings') setSettingsSection(section);
+    pushRoute(next, next === 'Settings' ? section : 'general');
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseRoute(window.location.pathname);
+      setActive(parsed.nav);
+      setSettingsSection(parsed.settingsSection);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   // Notification bell: a real toggle whose panel shows the server's real
   // per-principal feed (roadmap Phase 4) — never a decorative icon.
   const [bellOpen, setBellOpen] = useState(false);
@@ -161,7 +184,19 @@ export default function App() {
   const [hitIndex, setHitIndex] = useState(-1);
   const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
   const [fileSearch, setFileSearch] = useState<{ text: string; seq: number }>({ text: '', seq: 0 });
+
+  useEffect(() => {
+    const onShortcut = (ev: KeyboardEvent) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        setCmdkOpen((open) => !open);
+      }
+    };
+    document.addEventListener('keydown', onShortcut);
+    return () => document.removeEventListener('keydown', onShortcut);
+  }, []);
   // Escape must close the bell panel and the account menu from anywhere: the
   // per-element handlers only fire when focus sits inside them, which is not
   // where a click-opened menu leaves focus.
@@ -240,7 +275,7 @@ export default function App() {
         page: 'Cloud Accounts',
       });
       setActive('Cloud Accounts');
-      window.history.replaceState({}, '', '/');
+      replaceRoute('Cloud Accounts');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the redirect cleanup must not re-run on a language change
   }, [authState]);
@@ -312,9 +347,31 @@ export default function App() {
   // durable rows only, polled modestly. Mode = complete context: the dock
   // shows the active tier's transfers only.
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setPrincipal(null);
+      setProfileOpen(false);
+      setAuthState('login');
+      void refreshCsrfToken().catch(() => undefined);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
     if (authState !== 'ready' || !uiMode) return;
     let cancelled = false;
-    const loadTransfers = async (): Promise<void> => {
+    let timer: number | null = null;
+    const schedule = (hasActive: boolean) => {
+      if (cancelled) return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => void tick(), hasActive ? 3000 : 15000);
+    };
+    const tick = async (): Promise<void> => {
+      if (cancelled) return;
+      if (document.visibilityState === 'hidden') {
+        schedule(false);
+        return;
+      }
+      let activeCount = 0;
       try {
         const [uploadsRes, downloadsRes] = await Promise.all([
           api.listUploads(uiMode),
@@ -323,25 +380,36 @@ export default function App() {
         if (cancelled) return;
         if (uploadsRes.status === 200) {
           const jobs = (uploadsRes.data as { jobs?: Array<{ jobId: string; originalName: string | null; state: string; bytesCompleted: number; sizeBytes: number }> }).jobs ?? [];
-          setDockUploads(jobs
+          const activeUploads = jobs
             .filter((j) => j.state === 'queued' || j.state === 'running' || j.state === 'paused')
-            .map((j) => ({ jobId: j.jobId, fileName: j.originalName, state: j.state, bytesCompleted: j.bytesCompleted, sizeBytes: j.sizeBytes })));
+            .map((j) => ({ jobId: j.jobId, fileName: j.originalName, state: j.state, bytesCompleted: j.bytesCompleted, sizeBytes: j.sizeBytes }));
+          activeCount += activeUploads.length;
+          setDockUploads(activeUploads);
         }
         if (downloadsRes.status === 200) {
-          const jobs = (downloadsRes.data as { jobs?: Array<{ jobId: string; fileId: string | null; state: string; requestedBytes: number | null; bytesCompleted: number }> }).jobs ?? [];
-          setDockDownloads(jobs
+          type RawDownloadJob = { jobId: string; fileId: string | null; state: string; requestedBytes: number | null; bytesCompleted: number };
+          const payload = downloadsRes.data as { downloads?: RawDownloadJob[]; jobs?: RawDownloadJob[] };
+          const jobs = payload.downloads ?? payload.jobs ?? [];
+          const activeDownloads = jobs
             .filter((j) => j.state === 'queued' || j.state === 'running' || j.state === 'paused')
-            .map((j) => ({ jobId: j.jobId, fileId: j.fileId, state: j.state, requestedBytes: j.requestedBytes, bytesCompleted: j.bytesCompleted })));
+            .map((j) => ({ jobId: j.jobId, fileId: j.fileId, state: j.state, requestedBytes: j.requestedBytes, bytesCompleted: j.bytesCompleted }));
+          activeCount += activeDownloads.length;
+          setDockDownloads(activeDownloads);
         }
       } catch {
         // a missed poll keeps the last snapshot; the next one retries
       }
+      schedule(activeCount > 0);
     };
-    void loadTransfers();
-    const timer = window.setInterval(() => void loadTransfers(), 4000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void tick();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    void tick();
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (timer !== null) window.clearTimeout(timer);
     };
   }, [authState, uiMode]);
 
@@ -384,7 +452,7 @@ export default function App() {
 
   function openSearchHit(hit: SearchHit): void {
     setFileSearch((prev) => ({ text: hit.originalName, seq: prev.seq + 1 }));
-    setActive('Files');
+    navigate('Files');
     setQuery('');
     setHits([]);
     setSearchOpen(false);
@@ -404,9 +472,15 @@ export default function App() {
   const isAdmin = principal?.role === 'admin';
   const visibleNav = NAV_ITEMS.filter((item) => isAdmin || (item !== 'Cloud Accounts' && item !== 'Settings'));
 
+  useEffect(() => {
+    if (authState === 'ready' && principal && !isAdmin && (active === 'Cloud Accounts' || active === 'Settings')) {
+      setActive('Dashboard');
+      replaceRoute('Dashboard');
+    }
+  }, [authState, principal, isAdmin, active]);
+
   function goToUsers(): void {
-    setSettingsSection('users');
-    setActive('Settings');
+    navigate('Settings', 'users');
     setAccountOpen(false);
   }
 
@@ -450,103 +524,19 @@ export default function App() {
     <ToastProvider>
     <FileActionsProvider>
     <div className="shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true"><Cloud size={19} strokeWidth={2} /></span>
-          <span className="brand-name">CloudNest</span>
-          <button
-            type="button"
-            className="mobile-nav-toggle"
-            aria-label={mobileNavOpen ? t.common.close : t.nav.aria}
-            aria-expanded={mobileNavOpen}
-            aria-controls="primary-navigation"
-            onClick={() => setMobileNavOpen((open) => !open)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && mobileNavOpen) {
-                setMobileNavOpen(false);
-              }
-            }}
-          >
-            {mobileNavOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
-          </button>
-        </div>
-        <nav
-          id="primary-navigation"
-          className={`nav${mobileNavOpen ? ' is-open' : ''}`}
-          aria-label={t.nav.aria}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && mobileNavOpen) {
-              setMobileNavOpen(false);
-              document.querySelector<HTMLButtonElement>('.mobile-nav-toggle')?.focus();
-            }
-          }}
-        >
-          {visibleNav.map((item) => {
-            const Icon = NAV_ICONS[item];
-            return (
-              <button
-                key={item}
-                type="button"
-                className={`nav-item${active === item ? ' active' : ''}`}
-                aria-current={active === item ? 'page' : undefined}
-                onClick={() => {
-                  setActive(item);
-                  setMobileNavOpen(false);
-                  if (window.matchMedia('(max-width: 767px)').matches) {
-                    document.querySelector<HTMLButtonElement>('.mobile-nav-toggle')?.focus();
-                  }
-                }}
-              >
-                <Icon className="nav-icon" size={20} strokeWidth={1.9} aria-hidden="true" />
-                <span>{navLabel(item)}</span>
-              </button>
-            );
-          })}
-        </nav>
-        <div className="sidebar-footer">
-          <span className="status-line">
-            <span className={health ? 'status-dot status-ok' : 'status-dot status-down'} aria-hidden="true" />
-            {/* session-26 F10: the line wraps now, so the version is never
-                clipped away; the tooltip repeats it for narrow sidebars. */}
-            <span
-              className="status-text"
-              title={health ? tf(t.shell.status.connected, { version: health.version }) : t.shell.status.down}
-            >
-              {health ? tf(t.shell.status.connected, { version: health.version }) : t.shell.status.down}
-            </span>
-          </span>
-          {/* UI mode switch: personal vs business provider surfaces — the same
-              preference the post-login chooser sets, changeable anytime. */}
-          <div className="mode-pill" role="group" aria-label={t.uiMode.switchAria}>
-            <button
-              type="button"
-              className={`mode-seg${uiMode === 'personal' ? ' active' : ''}`}
-              aria-pressed={uiMode === 'personal'}
-              onClick={() => void requestModeSwitch('personal')}
-            >
-              {t.uiMode.personal}
-            </button>
-            <button
-              type="button"
-              className={`mode-seg${uiMode === 'business' ? ' active' : ''}`}
-              aria-pressed={uiMode === 'business'}
-              onClick={() => void requestModeSwitch('business')}
-            >
-              {t.uiMode.business}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="btn-logout"
-            aria-label={theme === 'dark' ? t.shell.theme.toLight : t.shell.theme.toDark}
-            title={theme === 'dark' ? t.shell.theme.toLight : t.shell.theme.toDark}
-            onClick={() => setTheme(toggleTheme())}
-          >
-            {theme === 'dark' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
-            <span>{theme === 'dark' ? t.shell.theme.light : t.shell.theme.dark}</span>
-          </button>
-        </div>
-      </aside>
+      <AppSidebar
+        visibleNav={visibleNav}
+        active={active}
+        mobileNavOpen={mobileNavOpen}
+        onToggleMobileNav={() => setMobileNavOpen((open) => !open)}
+        onCloseMobileNav={() => setMobileNavOpen(false)}
+        onNavigate={(item) => navigate(item)}
+        health={health}
+        uiMode={uiMode}
+        onRequestModeSwitch={(target) => void requestModeSwitch(target)}
+        theme={theme}
+        onToggleTheme={() => setTheme(toggleTheme())}
+      />
 
       <div className="main">
         <header className="topbar">
@@ -614,6 +604,15 @@ export default function App() {
               </div>
             )}
           </div>
+          <button
+            type="button"
+            className="cmdk-trigger"
+            title="Command palette (Ctrl+K)"
+            aria-label="Open command palette"
+            onClick={() => setCmdkOpen(true)}
+          >
+            <kbd>Ctrl K</kbd>
+          </button>
           <div className="shell-lang-wrap">
             <LanguageMenu variant="shell" />
           </div>
@@ -785,35 +784,37 @@ export default function App() {
               <p>{notice.text}</p>
             </div>
           )}
+          <Suspense fallback={<section className="card"><SkeletonRows rows={5} /></section>}>
           {active === 'Settings' ? (
             <SettingsPage
               key={settingsSection}
               initialSection={settingsSection}
-              onGoToCloudAccounts={() => setActive('Cloud Accounts')}
+              onGoToCloudAccounts={() => navigate('Cloud Accounts')}
             />
           ) : active === 'Cloud Accounts' ? (
-            <CloudAccountsPage onGoToSettings={() => setActive('Settings')} />
+            <CloudAccountsPage onGoToSettings={() => navigate('Settings')} />
           ) : active === 'Uploads' ? (
             <UploadsPage />
           ) : active === 'Files' ? (
             <FilesPage
               key={fileSearch.seq}
               initialSearch={fileSearch.text}
-              {...(isAdmin ? { onGoToCloudAccounts: () => setActive('Cloud Accounts') } : {})}
-              onGoToUploads={() => setActive('Uploads')}
+              {...(isAdmin ? { onGoToCloudAccounts: () => navigate('Cloud Accounts') } : {})}
+              onGoToUploads={() => navigate('Uploads')}
             />
           ) : active === 'Downloads' ? (
             <DownloadsPage />
           ) : active === 'Shared Links' ? (
             <SharedLinksPage />
           ) : active === 'Dashboard' ? (
-            <DashboardPage isMember={!isAdmin} onNavigate={(page) => setActive(page)} />
+            <DashboardPage isMember={!isAdmin} onNavigate={(page) => navigate(page)} />
           ) : (
             <section className="card placeholder-card">
               <h1>{navLabel(active)}</h1>
               <p>{t.shell.notImplemented}</p>
             </section>
           )}
+          </Suspense>
         </main>
       </div>
     </div>
@@ -882,10 +883,24 @@ export default function App() {
     <TransferDock
       uploads={dockUploads}
       downloads={dockDownloads}
-      onOpenUploads={() => setActive('Uploads')}
-      onOpenDownloads={() => setActive('Downloads')}
+      onOpenUploads={() => navigate('Uploads')}
+      onOpenDownloads={() => navigate('Downloads')}
       collapsed={dockCollapsed}
       onToggleCollapsed={toggleDockCollapsed}
+    />
+    <CommandPalette
+      open={cmdkOpen}
+      onClose={() => setCmdkOpen(false)}
+      isAdmin={isAdmin}
+      tier={uiMode}
+      theme={theme}
+      onNavigate={(nav, sec) => navigate(nav, sec)}
+      onToggleTheme={() => setTheme(toggleTheme())}
+      onSwitchMode={(target) => void requestModeSwitch(target)}
+      onOpenFile={(name) => {
+        setFileSearch((prev) => ({ text: name, seq: prev.seq + 1 }));
+        navigate('Files');
+      }}
     />
     </FileActionsProvider>
     </ToastProvider>

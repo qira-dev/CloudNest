@@ -1,10 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Download, File as FileIcon, ArrowRight } from 'lucide-react';
+import { Download, Eye, File as FileIcon, ArrowRight, X } from 'lucide-react';
 import { api, refreshCsrfToken } from '../api.js';
 import { useI18n } from '../i18n-context.js';
 import { interpolate, formatBytes } from '../i18n.js';
 import { applyTheme, currentTheme, type Theme } from '../theme.js';
 import { BrandLockup, EntryHeader, EntryFooter, PasswordField } from './EntryPage.js';
+
+type SharePreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'none';
+
+function detectSharePreviewKind(name: string, mimeType: string | null): SharePreviewKind {
+  const mime = (mimeType ?? '').toLowerCase();
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (mime.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg'].includes(ext)) return 'image';
+  if (mime.startsWith('video/') || ['mp4', 'webm', 'mov', 'ogv'].includes(ext)) return 'video';
+  if (mime.startsWith('audio/') || ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'aac'].includes(ext)) return 'audio';
+  if (mime === 'application/pdf' || ext === 'pdf') return 'pdf';
+  return 'none';
+}
 
 interface ShareFileInfo {
   id: string;
@@ -39,6 +51,8 @@ export function PublicSharePage() {
   const [shareData, setShareData] = useState<ShareData | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [preview, setPreview] = useState<{ file: ShareFileInfo; kind: SharePreviewKind; url: string } | null>(null);
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshCsrfToken();
@@ -144,6 +158,30 @@ export function PublicSharePage() {
     }
   }
 
+  async function previewFile(file: ShareFileInfo) {
+    const kind = detectSharePreviewKind(file.name, file.mimeType);
+    if (kind === 'none') return;
+    setPreviewingId(file.id);
+    try {
+      const { status, data } = await api.createPublicDownloadSession(token, file.id, unlockGrant);
+      if (status === 200) {
+        const session = data as { downloadPath: string };
+        setPreview({ file, kind, url: `${session.downloadPath}?inline=1` });
+      } else {
+        const code = (data as { code?: string })?.code;
+        if (code === 'share_download_limit_reached') {
+          setError(e.share.limitReached);
+        } else {
+          setError(e.share.expiredOrNotFound);
+        }
+      }
+    } catch {
+      setError(e.share.expiredOrNotFound);
+    } finally {
+      setPreviewingId(null);
+    }
+  }
+
   async function downloadAll() {
     if (!shareData?.files.length || downloadingAll) return;
     setDownloadingAll(true);
@@ -210,8 +248,34 @@ export function PublicSharePage() {
                       {interpolate(e.share.filesCount, { count: shareData.files.length })}
                     </p>
 
+                    {preview && (
+                      <div className="share-preview-box" style={{ marginBottom: 16 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8 }}>
+                          <strong className="ellipsis small">{preview.file.name}</strong>
+                          <button type="button" className="btn-inline" aria-label="Close preview" onClick={() => setPreview(null)}>
+                            <X size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="preview-stage">
+                          {preview.kind === 'image' ? (
+                            <img className="preview-img" src={preview.url} alt={preview.file.name} />
+                          ) : preview.kind === 'video' ? (
+                            <video className="preview-video" controls preload="metadata" src={preview.url} />
+                          ) : preview.kind === 'audio' ? (
+                            <div className="preview-audio-wrap">
+                              <audio className="preview-audio" controls preload="metadata" src={preview.url} />
+                            </div>
+                          ) : preview.kind === 'pdf' ? (
+                            <iframe className="preview-pdf" src={preview.url} title={preview.file.name} />
+                          ) : null}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="share-visitor-files">
-                      {shareData.files.map((file) => (
+                      {shareData.files.map((file) => {
+                        const canPreview = detectSharePreviewKind(file.name, file.mimeType) !== 'none';
+                        return (
                         <div key={file.id} className="share-visitor-file-item">
                           <div className="share-visitor-file-info">
                             <FileIcon size={20} className="share-visitor-file-icon" aria-hidden="true" />
@@ -224,19 +288,33 @@ export function PublicSharePage() {
                               </span>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className="share-visitor-dl-btn"
-                            onClick={() => void downloadFile(file)}
-                            disabled={downloadingId === file.id || downloadingAll}
-                          >
-                            <Download size={14} aria-hidden="true" />
-                            <span>
-                              {downloadingId === file.id ? e.share.preparing : e.share.download}
-                            </span>
-                          </button>
+                          <span style={{ display: 'inline-flex', gap: 6 }}>
+                            {canPreview && (
+                              <button
+                                type="button"
+                                className="share-visitor-dl-btn"
+                                onClick={() => void previewFile(file)}
+                                disabled={previewingId === file.id || downloadingAll}
+                              >
+                                <Eye size={14} aria-hidden="true" />
+                                <span>{previewingId === file.id ? e.share.preparing : 'Preview'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="share-visitor-dl-btn"
+                              onClick={() => void downloadFile(file)}
+                              disabled={downloadingId === file.id || downloadingAll}
+                            >
+                              <Download size={14} aria-hidden="true" />
+                              <span>
+                                {downloadingId === file.id ? e.share.preparing : e.share.download}
+                              </span>
+                            </button>
+                          </span>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {shareData.files.length > 1 && (

@@ -8,6 +8,7 @@ import { assessCapacity, type AccountCapacityInput } from '../uploads/capacity.j
 import { PROVIDER_UPLOAD_READY, compareProviderChecksum } from '../uploads/upload-service.js';
 import { globalDownloadBudget, type MemoryBudget } from '../downloads/memory-budget.js';
 import { getAdapter } from '../providers/registry.js';
+import { loadValidAccountBundle } from '../providers/auth-refresh.js';
 import { ProviderError, type AccountTier } from '../providers/types.js';
 import type { CredentialsStore } from '../providers/credentials-store.js';
 import { recordProviderCall, recordProviderBytes } from '../metrics/provider-metrics.js';
@@ -223,11 +224,9 @@ export class MirrorService {
     if (!account || !source.remote_object_id) throw new MirrorError('source_unavailable', 409);
     const adapter = getAdapter(account.provider);
     if (!adapter?.downloadObjectStream) throw new MirrorError('provider_unavailable', 502);
-    const bundle = this.store.loadAccountBundle(account as unknown as Parameters<CredentialsStore['loadAccountBundle']>[0]);
-    if (!bundle) throw new MirrorError('account_needs_reauth', 409);
-    const appConfig = account.provider === 'mega' || account.provider === 'pcloud'
-      ? undefined
-      : this.store.getConfig(account.provider)?.config ?? undefined;
+    const valid = await loadValidAccountBundle(this.db, this.store, account.id);
+    if (!valid) throw new MirrorError('account_needs_reauth', 409);
+    const { bundle, appConfig } = valid;
 
     const release = await this.budget.acquire(expectedBytes);
     try {
@@ -389,11 +388,10 @@ export class MirrorService {
     let releaseBudget: (() => void) | null = null;
     try {
       const rootId = await this.ensureRoot(targetAccountId);
-      const targetBundle = this.store.loadAccountBundle(target as unknown as Parameters<CredentialsStore['loadAccountBundle']>[0]);
-      if (!targetBundle) throw new MirrorError('account_needs_reauth', 409);
-      const targetAppConfig = target.provider === 'mega' || target.provider === 'pcloud'
-        ? undefined
-        : this.store.getConfig(target.provider)?.config ?? undefined;
+      const targetValid = await loadValidAccountBundle(this.db, this.store, targetAccountId);
+      if (!targetValid) throw new MirrorError('account_needs_reauth', 409);
+      const targetBundle = targetValid.bundle;
+      const targetAppConfig = targetValid.appConfig;
 
       // verified bytes: try each source copy in order until one verifies
       let bytes: Buffer | null = null;

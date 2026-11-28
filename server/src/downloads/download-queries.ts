@@ -28,6 +28,7 @@ export interface ChunkRow {
   size_bytes: number;
   sha256: string;
   state: string;
+  encryption_alg?: string | null;
 }
 
 export interface PlacementRow {

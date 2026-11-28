@@ -6,6 +6,7 @@ import type { ProviderAccountService } from '../services/provider-account-servic
 import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
 import { requireAdmin } from '../middleware/require-admin.js';
+import { makeLimiterKey } from '../middleware/limiter-key.js';
 import { getAdapter } from '../providers/registry.js';
 import { PROVIDER_IDS, OAUTH_PROVIDER_IDS, ProviderError, type ProviderId, type ProviderCredentialBundle, type DecryptedProviderAppConfig } from '../providers/types.js';
 import { callbackUri, oauthEndpoints, validatePcloudHost } from '../providers/oauth-endpoints.js';
@@ -25,11 +26,16 @@ export function providersRouter(deps: {
   store: CredentialsStore;
   accounts: ProviderAccountService;
   appBaseUrl: string;
+  tunnelRunning?: () => boolean;
 }): Router {
   const router = Router();
   const { db, queries, csrf, store, accounts, appBaseUrl } = deps;
 
-  const connectLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many attempts. Try again later.' } });
+  const connectLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false,
+    keyGenerator: makeLimiterKey(deps.tunnelRunning ?? (() => false)),
+    message: { error: 'Too many attempts. Try again later.' },
+  });
   const adminOnly = requireAdmin(queries);
 
   // ---- provider catalog ----

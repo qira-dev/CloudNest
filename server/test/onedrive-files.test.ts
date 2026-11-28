@@ -142,6 +142,38 @@ test('an over-ceiling chunk is refused instead of silently attempting a session'
   assert.equal(calls.length, 0, 'no provider call was made for an unsupported size');
 });
 
+test('chunks over 4 MiB use Microsoft Graph createUploadSession with Content-Range slices', async () => {
+  const payloadSize = 5 * 1024 * 1024; // 5 MiB (> 4 MiB simple upload limit)
+  const payload = Buffer.alloc(payloadSize, 0x42);
+  installMock((call) => {
+    if (call.url.endsWith(':/big-chunk:/createUploadSession') && call.method === 'POST') {
+      return { status: 200, body: { uploadUrl: 'https://upload.example.test/session-1' } };
+    }
+    if (call.url === 'https://upload.example.test/session-1' && call.method === 'PUT') {
+      return {
+        status: 201,
+        body: { id: 'item-big', name: 'big-chunk', size: payloadSize, file: { hashes: { quickXorHash: 'qx-big' } } },
+      };
+    }
+    return { status: 500, body: {} };
+  });
+
+  const ref = await uploadObjectStreamImpl(
+    bundle,
+    { rootId: 'folder-1', objectKey: 'big-chunk', name: 'big-chunk', readable: Readable.from(payload), sizeBytes: payloadSize },
+    appConfig,
+  );
+  assert.equal(ref.remoteObjectId, 'item-big');
+  assert.equal(ref.sizeBytes, payloadSize);
+  assert.equal(ref.providerChecksum?.value, 'qx-big');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0]!.method, 'POST');
+  assert.ok(calls[0]!.url.endsWith(':/big-chunk:/createUploadSession'));
+  assert.equal(calls[1]!.method, 'PUT');
+  assert.equal(calls[1]!.headers['content-range'], `bytes 0-${payloadSize - 1}/${payloadSize}`);
+  assert.equal(calls[1]!.headers['authorization'], undefined, 'uploadUrl PUT must not carry Bearer token');
+});
+
 test('list is scoped to the CloudNest root children and skips folders', async () => {
   installMock(() => ({
     status: 200,

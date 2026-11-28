@@ -1,0 +1,604 @@
+/* --- Provider cards, metrics, previews ----------------------------------- */
+.provider-grid {
+  display: grid;
+  /* auto-fill at 250px: 5 personal cards land 3+2 and 6 business cards 3+3 —
+     the old auto-fit at 182px stretched to 4 columns and left one card alone
+     on the second row at laptop widths (220px still fit 4 into the ~940px
+     dashboard column). */
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.provider-card {
+  border: 1px solid var(--cn-border);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--cn-surface);
+  margin-bottom: 0;
+}
+
+.provider-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+
+.provider-card-head .provider-id { flex: 1 1 auto; min-width: 0; }
+.provider-card-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.plan-preview {
+  border: 1px dashed var(--cn-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--cn-surface-muted);
+  font-size: 13px;
+  margin: 10px 0;
+}
+
+/* --- Auth pages --------------------------------------------------------- */
+.auth-card, .auth-server-error {
+  max-width: 420px;
+  margin: 64px auto;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 16px;
+  padding: 32px;
+  box-shadow: var(--cn-shadow-dialog);
+}
+
+.auth-server-error {
+  margin-bottom: 0;
+  border-color: var(--cn-danger);
+  color: var(--cn-danger);
+}
+
+/* --- Files toolbar, copy rows, callbacks --------------------------------- */
+.files-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.files-toolbar label { font-size: 13px; font-weight: 500; }
+.files-toolbar input, .files-toolbar select { width: auto; min-width: 190px; }
+
+.copy-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.callback-uri {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+
+/* --- Authorized Redirect URI (Provider Setup §12.2) ---------------------- */
+/* Read-only, monospace, fully wrapped field + aligned Copy URI action. */
+.uri-row { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+
+.uri-field {
+  flex: 1 1 260px;
+  min-width: 0;
+  height: auto;
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 1px solid var(--cn-border);
+  border-radius: 8px;
+  background: var(--cn-surface-muted);
+  color: var(--cn-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.uri-row .btn-secondary { flex: 0 0 auto; white-space: nowrap; }
+
+.diagnostics-output {
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 12px;
+  max-height: 420px;
+  overflow: auto;
+  white-space: pre-wrap;
+  margin-top: 12px;
+}
+
+/* “Configure Provider” round-trip context: which provider the user came to
+   set up, the deliberate way back, and (after saving) the continue action. */
+.setup-context {
+  border: 1px solid var(--cn-border);
+  background: var(--cn-primary-soft);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-list { display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 10px 0 0; list-style: none; }
+
+.setup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.setup-row-head { font-weight: 600; display: flex; align-items: center; gap: 10px; }
+
+/* --- 13. Destructive confirmation dialog --------------------------------- */
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--cn-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 60;
+}
+
+.dialog {
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 16px;
+  box-shadow: var(--cn-shadow-dialog);
+  padding: 24px;
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+}
+
+.dialog h2 { margin: 0 0 8px; font-size: 18px; line-height: 26px; font-weight: 600; }
+.dialog p { margin: 0 0 10px; font-size: 14px; color: var(--cn-text-muted); }
+.dialog .actions { justify-content: flex-end; margin-top: 18px; }
+
+/* --- Toasts -------------------------------------------------------------- */
+.toast-region {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 80;
+  max-width: min(380px, calc(100vw - 40px));
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  box-shadow: var(--cn-shadow-dialog);
+  padding: 12px 14px;
+  font-size: 14px;
+}
+
+/* Reference toasts: colored circular icon, no left stripe. */
+.toast-success .toast-icon { background: var(--cn-success-fill); color: var(--cn-success-on); }
+.toast-error .toast-icon { background: var(--cn-danger-fill); color: var(--cn-danger-on); }
+.toast-info .toast-icon { background: var(--cn-primary); color: var(--cn-primary-on); }
+.toast p { margin: 0; flex: 1; }
+
+.toast-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.toast-close {
+  border: 0;
+  background: transparent;
+  color: var(--cn-text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+}
+
+/* --- Loading skeletons (18. feedback states) ----------------------------- */
+.skeleton {
+  background: var(--cn-surface-muted);
+  border-radius: 8px;
+  height: 14px;
+  animation: cn-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-row { display: flex; flex-direction: column; gap: 10px; padding: 6px 0; }
+.skeleton-row .skeleton:nth-child(2) { width: 72%; }
+.skeleton-row .skeleton:nth-child(3) { width: 56%; }
+
+@keyframes cn-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+/* --- Dashboard (design pack §4) ------------------------------------------ */
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.dash-main { min-width: 0; }
+.dash-rail { display: flex; flex-direction: column; gap: 16px; }
+
+@media (min-width: 1280px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr) 265px; align-items: start; }
+}
+
+.metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
+
+@media (max-width: 1279px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .metric-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.metric-card { display: flex; align-items: flex-start; gap: 12px; padding: 18px 16px; margin-bottom: 0; min-height: 104px; }
+
+.metric-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--cn-primary-soft);
+  color: var(--cn-primary);
+  flex-shrink: 0;
+}
+
+.metric-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.metric-label { font-size: 13px; font-weight: 600; color: var(--cn-text); }
+.metric-value { font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.metric-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.metric-sub { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
+.metric-sub.ok { color: var(--cn-success-text); }
+.metric-sub.warn { color: var(--cn-warning-text); }
+
+.section-title { font-size: 20px; line-height: 28px; font-weight: 600; margin: 2px 0 12px; }
+
+.provider-id { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+
+.provider-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.provider-status { display: flex; align-items: center; gap: 6px; margin: 10px 0 12px; }
+.status-text-ok { color: var(--cn-success-text); }
+.status-text-warn { color: var(--cn-warning-text); }
+.status-text-bad { color: var(--cn-danger); }
+.status-text-muted { color: var(--cn-text-muted); }
+
+.btn-block { width: 100%; }
+
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.card-head h2 { margin: 0; }
+.card-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card-tools input, .card-tools select { width: auto; min-width: 160px; height: 36px; font-size: 13px; }
+
+.file-name-cell { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+
+.btn-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.btn-inline:hover:not(:disabled) { background: var(--cn-surface-muted); }
+.btn-inline:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-inline-danger { color: var(--cn-danger); }
+.btn-inline-danger:hover:not(:disabled) { background: var(--cn-danger-bg); }
+
+.status-warn { background: var(--cn-warning-fill); }
+.status-dot.status-muted { background: var(--cn-text-muted); }
+
+.progress-warning { background: var(--cn-warning-text); }
+.progress-danger { background: var(--cn-danger); }
+
+.donut-row { display: flex; align-items: center; gap: 16px; }
+.donut-stats { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.donut-stats strong { font-size: 15px; }
+.donut-value { fill: var(--cn-text); font-size: 15px; font-weight: 700; }
+.donut-label { fill: var(--cn-text-muted); font-size: 10px; }
+
+.type-icon { flex-shrink: 0; }
+
+/* --- dialog internals, spinner, toast details (design pack §6.9, §18) ----- */
+.dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+
+.dialog-close {
+  border: 0;
+  background: transparent;
+  color: var(--cn-text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 7px;
+  display: inline-flex;
+}
+
+.dialog-close:hover { background: var(--cn-surface-muted); color: var(--cn-text); }
+
+.confirm-body { display: flex; gap: 12px; margin-top: 6px; }
+
+.confirm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cn-danger-bg);
+  color: var(--cn-danger);
+  flex-shrink: 0;
+}
+
+.confirm-line { color: var(--cn-text) !important; font-size: 14px !important; }
+
+.toast-title { display: block; font-size: 13px; font-weight: 600; }
+.toast-body { margin: 2px 0 0; }
+
+.spinner-wrap { display: inline-flex; align-items: center; gap: 8px; }
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--cn-border);
+  border-top-color: var(--cn-primary);
+  animation: cn-spin 700ms linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes cn-spin { to { transform: rotate(360deg); } }
+
+/* Screen-reader-only utility. The geometry is !important because broad
+   element rules (e.g. `.upload-form input { width: 100% }`) otherwise
+   out-specify it and stretch the hidden file input to full width, which
+   pushed the page horizontally out of bounds at every viewport. */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Upload dropzone (design pack §9) ------------------------------------ */
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 460px;
+  padding: 26px 20px;
+  border: 1.5px dashed var(--cn-border);
+  border-radius: 12px;
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.dropzone:hover,
+.dropzone:focus-visible,
+.dropzone.dragover {
+  border-color: var(--cn-primary);
+  background: var(--cn-primary-soft);
+}
+
+.dropzone .dropzone-icon { color: var(--cn-primary); }
+
+.dropzone strong { font-size: 14px; }
+.dropzone .muted { font-size: 13px; }
+
+.dropzone-hint { margin-top: 8px; }
+
+/* --- Row selection + bulk toolbar (design pack §8) ------------------------ */
+.accounts-table input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cn-primary);
+  cursor: pointer;
+}
+
+/* Touch-primary widths: the reference's 16px checkbox is a mouse-era target;
+   bump it (and nothing else) where fingers do the tapping. */
+@media (max-width: 1023px) {
+  .accounts-table input[type='checkbox'] { width: 20px; height: 20px; }
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  background: var(--cn-primary-soft);
+  margin-bottom: 12px;
+}
+
+.bulk-bar .bulk-count { font-size: 13px; font-weight: 600; }
+.bulk-bar .actions { margin-left: auto; }
+
+/* Compact variant that keeps the variant's own colours (a `.btn-primary
+   .btn-inline` combo would lose its fill to the later .btn-inline rule). */
+.btn-compact { height: 34px; padding: 0 14px; font-size: 13px; }
+
+/* Reference pagination: compact numbered squares, current filled blue. */
+.pagination { display: flex; align-items: center; gap: 6px; }
+.page-btn {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cn-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.page-btn:hover:not(:disabled):not(.active) { background: var(--cn-surface-muted); color: var(--cn-text); }
+.page-btn.active { background: var(--cn-primary); border-color: var(--cn-primary); color: var(--cn-primary-on); font-weight: 600; }
+.page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pagination-gap { color: var(--cn-text-muted); padding: 0 2px; }
+
+/* Result-count + pagination strip under the files table. */
+.files-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.account-avatar { font-weight: 600; font-size: 14px; }
+
+/* Long text inside action rows (the per-provider callback URI) must be able
+   to shrink and wrap instead of pushing its flex parent past the viewport. */
+.actions > .muted { min-width: 0; overflow-wrap: anywhere; }
+
+/* On phones the notification panel is anchored to the bell, which sits
+   mid-screen; that pushed its left edge past the viewport. Anchor it to the
+   screen itself as a sheet under the topbar instead. */
+@media (max-width: 479px) {
+  .bell-dropdown {
+    position: fixed;
+    top: 58px;
+    right: 10px;
+    left: 10px;
+    min-width: 0;
+  }
+}
+
+/* --- Responsive (17.) ---------------------------------------------------- */
+@media (max-width: 1279px) {
+  .sidebar-footer { justify-content: center; }
+}
+
+@media (max-width: 767px) {
+  .shell { flex-direction: column; }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    border-right: none;
+    border-bottom: 1px solid var(--cn-border);
+    overflow: visible;
+    /* Above the sticky topbar's z-index 20: at a tie the DOM order made the
+       topbar paint over the opened nav drawer and its first item (Dashboard). */
+    z-index: 30;
+  }
+  .brand { padding: 8px 14px; min-height: 56px; flex: 1 1 auto; }
+  .mobile-nav-toggle { display: inline-flex; }
+  .nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 14px 12px;
+    background: var(--cn-surface);
+    border-bottom: 1px solid var(--cn-border);
+    box-shadow: 0 10px 18px rgb(16 24 40 / 10%);
+    max-height: calc(100vh - 70px);
+    overflow-y: auto;
+  }
+  .nav.is-open { display: flex; }
+  .nav-item { width: 100%; height: 44px; white-space: nowrap; }
+  .sidebar-footer { border-top: none; flex-wrap: nowrap; padding: 6px 12px; flex-shrink: 0; }
+  .sidebar-footer .status-line { display: none; }
+  .sidebar-footer .btn-logout { height: 40px; padding: 0 8px; }
+  .content { padding: 16px; }
+  /* The expanded dock reserves more content space on phones (the sheet is
+     taller); the sheet geometry itself lives with the dock styles below so it
+     wins the cascade over the base dock rules. */
+  .content-dock-reserve { padding-bottom: 380px; }
+  .topbar { padding: 0 16px; }
+  .page-title { font-size: 22px; line-height: 30px; }
+  .provider-grid { grid-template-columns: 1fr; }
+  /* session-26 F13: folder cards keep their full name on phones — the name
+     wraps onto its own line instead of being clipped to two characters, and
+     the count line sits under it without mid-phrase wrapping. */
+  .folder-open { flex-wrap: wrap; }
+  .folder-open > .ellipsis { flex: 1 1 100%; white-space: normal; overflow: visible; text-overflow: clip; }
+  /* Files rows on phones keep checkbox + name + actions; the middle columns
+     (type/size/stored-in/modified) would otherwise squeeze the actions out of
+     reach. */
+  .files-table th:nth-child(3), .files-table td:nth-child(3),
+  .files-table th:nth-child(4), .files-table td:nth-child(4),
+  .files-table th:nth-child(5), .files-table td:nth-child(5),
+  .files-table th:nth-child(6), .files-table td:nth-child(6) { display: none; }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .settings-tabs { display: none; }
+  .settings-mobile-select { display: block; }
+  .settings-mobile-select select { margin: 0; }
+  .share-rules-form { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .share-created-url { padding: 12px; }
+}
+
+/* --- 5.4 Motion: short and functional; honour reduced motion ------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -9,6 +9,7 @@ const SINGLE_OBJECT_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
 import { preflight, allocateChunks, assessAccountCapacity, outstandingReservationBytes, suggestSmallerChunkSizeMiB, UNLIMITED_USABLE_BYTES, type AccountCapacityInput, type AccountCapacity, type RoutingStrategy } from './capacity.js';
 import type { CredentialsStore } from '../providers/credentials-store.js';
 import { getAdapter } from '../providers/registry.js';
+import { loadValidAccountBundle } from '../providers/auth-refresh.js';
 import { ProviderError, type AccountTier } from '../providers/types.js';
 import { drainAndHash, HashingCounter } from './streaming.js';
 import { ADMIN_USER_ID } from '../middleware/require-admin.js';
@@ -676,6 +677,8 @@ export class UploadService {
     providerChecksumType?: string;
     /** Raw provider checksum value; only a SHA-256-comparable match earns 'verified'. */
     providerChecksumValue?: string;
+    /** Phase D: optional at-rest encryption algorithm ('aes-256-gcm-v1' or null). */
+    encryptionAlg?: string | null;
   }): { chunksCompleted: number; bytesCompleted: number; fileCompleted: boolean } {
     const job = this.q.getJob.get(input.jobId) as JobRow | undefined;
     if (!job?.file_id) throw new UploadError('job_not_found', 404);
@@ -744,13 +747,13 @@ export class UploadService {
         // stored digest must follow, or later verification would compare the
         // new placement against a stale hash and brick the file.
         this.db.prepare(
-          'UPDATE file_chunks SET sha256 = ?, size_bytes = ?, updated_at = ? WHERE id = ?',
-        ).run(input.sha256, input.sizeBytes, now, chunkId);
+          'UPDATE file_chunks SET sha256 = ?, size_bytes = ?, encryption_alg = ?, updated_at = ? WHERE id = ?',
+        ).run(input.sha256, input.sizeBytes, input.encryptionAlg ?? null, now, chunkId);
       } else {
         this.q.insertChunk.run({
           id: chunkId, file_id: file.id, chunk_index: input.chunkIndex,
           offset_bytes: allocation.offset_bytes, size_bytes: input.sizeBytes,
-          sha256: input.sha256, created_at: now, updated_at: now,
+          sha256: input.sha256, encryption_alg: input.encryptionAlg ?? null, created_at: now, updated_at: now,
         });
       }
       this.q.insertPlacement.run({
@@ -1115,12 +1118,9 @@ export class UploadService {
       .get(accountId) as { remote_root_id: string } | undefined;
     const adapter = getAdapter(account.provider);
     if (!adapter?.deleteAppObject) throw new ProviderError('provider_unavailable', 502);
-    const bundle = this.store.loadAccountBundle(account as unknown as Parameters<CredentialsStore['loadAccountBundle']>[0]);
-    if (!bundle) throw new ProviderError('needs_reauth', 401);
-    const appConfig = account.provider === 'mega' || account.provider === 'pcloud'
-      ? undefined
-      : this.store.getConfig(account.provider)?.config;
-    await adapter.deleteAppObject(bundle, remoteRoot?.remote_root_id ?? '', remoteObjectId, appConfig);
+    const valid = await loadValidAccountBundle(this.db, this.store, account.id);
+    if (!valid) throw new ProviderError('needs_reauth', 401);
+    await adapter.deleteAppObject(valid.bundle, remoteRoot?.remote_root_id ?? '', remoteObjectId, valid.appConfig);
   }
 
   /**
@@ -1249,13 +1249,20 @@ export class UploadService {
     return row;
   }
 
-  /** Decrypted credential bundle for the account. */
+  /** Decrypted credential bundle for the account (sync read). */
   loadBundleFor(accountId: string) {
     const row = this.providerQ.getAccount.get(accountId) as Parameters<CredentialsStore['loadAccountBundle']>[0] | undefined;
     if (!row) throw new UploadError('account_needs_reauth', 409);
     const bundle = this.store.loadAccountBundle(row);
     if (!bundle) throw new UploadError('account_needs_reauth', 409);
     return bundle;
+  }
+
+  /** Deduplicated auto-refreshing credential loader for live transfer paths. */
+  async loadValidBundleFor(accountId: string) {
+    const valid = await loadValidAccountBundle(this.db, this.store, accountId);
+    if (!valid) throw new UploadError('account_needs_reauth', 409);
+    return valid;
   }
 
   /**
@@ -1286,10 +1293,7 @@ export class UploadService {
     if (!account) throw new UploadError('account_needs_reauth', 409);
     const adapter = getAdapter(account.provider);
     if (!adapter?.ensureAppRoot) throw new UploadError('provider_unavailable', 502);
-    const bundle = this.loadBundleFor(accountId);
-    const appConfig = account.provider === 'mega' || account.provider === 'pcloud'
-      ? undefined
-      : this.store.getConfig(account.provider)?.config ?? undefined;
+    const { bundle, appConfig } = await this.loadValidBundleFor(accountId);
     try {
       const root = await adapter.ensureAppRoot(bundle, appConfig);
       this.saveRootFor(accountId, root.remoteRootId);

@@ -1,0 +1,390 @@
+/* --- 4. Application shell ------------------------------------------------- */
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.sidebar {
+  width: 202px;
+  flex-shrink: 0;
+  background: var(--cn-surface);
+  border-right: 1px solid var(--cn-border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 14px 12px;
+  color: var(--cn-text);
+}
+
+/* Reference brand row: plain blue cloud glyph + dark wordmark. */
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cn-primary);
+  flex-shrink: 0;
+}
+
+.brand-name, .brand-word { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
+
+.mobile-nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  border: 1px solid var(--cn-border);
+  border-radius: 8px;
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  cursor: pointer;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 10px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 10px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.nav-item:hover { background: var(--cn-surface-muted); }
+
+.nav-item.active {
+  background: var(--cn-primary-soft);
+  color: var(--cn-primary);
+  font-weight: 600;
+}
+
+.nav-item.active .nav-icon { color: var(--cn-primary); }
+
+.nav-icon { flex-shrink: 0; color: var(--cn-text-muted); }
+
+.sidebar-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-top: 1px solid var(--cn-border);
+  font-size: 12px;
+  color: var(--cn-text-muted);
+}
+
+.sidebar-footer .status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* session-26 F10: the sidebar status line wraps instead of clipping —
+   "connected (v0.1.0)" is real information, never hidden behind an ellipsis. */
+.sidebar-footer .status-text { overflow: hidden; }
+
+/* session-26 F18: the storage-allowance field carries a GB/TB unit selector
+   beside the number instead of baking the unit into the label. */
+.allowance-row { display: flex; gap: 8px; }
+.allowance-row input { flex: 1 1 0; min-width: 0; width: auto; }
+.allowance-row select { flex: 0 0 92px; width: auto; }
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--cn-text-muted);
+}
+
+.status-ok { background: var(--cn-success-fill); }
+.status-down { background: var(--cn-danger-fill); }
+
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  height: 52px;
+  flex-shrink: 0;
+  background: var(--cn-surface);
+  border-bottom: 1px solid var(--cn-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 20px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.content {
+  padding: 20px;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  flex: 1;
+}
+
+/* The expanded transfer dock is a fixed overlay; while it is open the content
+   keeps a bottom reserve so nothing near the page end hides behind it. The
+   collapsed pill needs no reserve. */
+.content-dock-reserve { padding-bottom: 320px; }
+
+/* --- Global search (top bar) --------------------------------------------- */
+.search-wrap { position: relative; width: min(470px, 100%); }
+
+/* --- Account chip + menu (design pack §3.2) ------------------------------ */
+.account-menu { position: relative; }
+
+/* Language selector (shell): the same one-preference control as the entry
+   page, styled with the shell tokens. It groups with bell + account on the
+   right; the search stays left. */
+.shell-lang-wrap { position: relative; margin-left: auto; }
+.shell-lang { position: relative; }
+
+.shell-lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 200px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cn-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.shell-lang-btn:hover, .shell-lang-btn[aria-expanded='true'] { background: var(--cn-surface-muted); color: var(--cn-text); }
+.shell-lang-current { overflow: hidden; text-overflow: ellipsis; }
+.shell-lang-chevron { flex-shrink: 0; }
+
+.shell-lang-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 12px;
+  box-shadow: var(--cn-shadow-dialog);
+}
+
+.shell-lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 13px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.shell-lang-option:hover { background: var(--cn-surface-muted); }
+.shell-lang-option.selected { color: var(--cn-primary); font-weight: 600; }
+
+/* Narrow screens: the label (e.g. «Português (Brasil)», 「简体中文」) would
+   push the topbar past the viewport, so the control collapses to the globe
+   icon — the aria-label still announces the current language. */
+@media (max-width: 767px) {
+  .shell-lang-current, .shell-lang-chevron { display: none; }
+  .shell-lang-btn { padding: 0 8px; }
+}
+
+/* Notification bell (reference topbar): a real toggle with a truthful
+   empty-state panel — never a decorative icon. */
+.bell-menu { position: relative; }
+
+.bell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cn-text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.bell-btn:hover, .bell-btn[aria-expanded='true'] { background: var(--cn-surface-muted); color: var(--cn-text); }
+
+.bell-dropdown { min-width: 260px; }
+
+.account-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.account-chip:hover { background: var(--cn-surface-muted); border-color: var(--cn-border); }
+
+.account-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--cn-primary);
+  color: var(--cn-primary-on);
+  flex-shrink: 0;
+}
+
+.account-text { display: flex; flex-direction: column; line-height: 1.25; text-align: left; }
+.account-text strong { font-size: 13px; font-weight: 600; }
+.account-text .muted { font-size: 12px; }
+
+.account-scrim { position: fixed; inset: 0; background: transparent; border: 0; z-index: 25; cursor: default; }
+
+.account-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 190px;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  box-shadow: var(--cn-shadow-dialog);
+  padding: 6px;
+  z-index: 30;
+}
+
+.account-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-item:hover { background: var(--cn-surface-muted); }
+
+/* Higher specificity than the generic input[type='search'] rule below — that
+   rule would otherwise strip the 36px left padding and the icon overlaps the
+   placeholder text. */
+.search-wrap .search {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--cn-border);
+  border-radius: 8px;
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search::placeholder { color: var(--cn-text-muted); }
+
+.search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--cn-text-muted);
+  pointer-events: none;
+}
+
+.search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  box-shadow: var(--cn-shadow-dialog);
+  padding: 6px;
+  z-index: 30;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-result:hover { background: var(--cn-surface-muted); }
+.search-result .muted { margin-left: auto; white-space: nowrap; }

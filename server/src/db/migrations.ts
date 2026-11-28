@@ -1165,6 +1165,19 @@ const M0020_ADMIN_USERNAME_FREE: Migration = {
   },
 };
 
+const M0021_CHUNK_ENCRYPTION: Migration = {
+  version: 21,
+  name: '0021-chunk-encryption',
+  up(db) {
+    // Phase D: optional zero-trust at-rest chunk encryption.
+    // NULL = legacy/plaintext chunk; 'aes-256-gcm-v1' = encrypted binary envelope.
+    const cols = db.prepare('PRAGMA table_info(file_chunks)').all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === 'encryption_alg')) {
+      db.exec('ALTER TABLE file_chunks ADD COLUMN encryption_alg TEXT');
+    }
+  },
+};
+
 export const allMigrations: readonly Migration[] = [
   M0001_INFRASTRUCTURE,
   M0002_CORE_METADATA_SCHEMA,
@@ -1186,4 +1199,5 @@ export const allMigrations: readonly Migration[] = [
   M0018_MODE_CONTEXT_TIER,
   M0019_PROVIDER_DISPLAY_NAME,
   M0020_ADMIN_USERNAME_FREE,
+  M0021_CHUNK_ENCRYPTION,
 ];

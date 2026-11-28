@@ -6,6 +6,7 @@ import type { ProviderAccountRow } from '../db/provider-queries.js';
 import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
 import { requireAdmin } from '../middleware/require-admin.js';
+import { makeLimiterKey } from '../middleware/limiter-key.js';
 import { getAdapter } from '../providers/registry.js';
 import { ProviderError } from '../providers/types.js';
 import { startOAuthFlow, makePkcePair } from '../providers/oauth-state.js';
@@ -70,11 +71,16 @@ export function providerAccountsRouter(deps: {
   store: CredentialsStore;
   accounts: ProviderAccountService;
   appBaseUrl: string;
+  tunnelRunning?: () => boolean;
 }): Router {
   const router = Router();
   const { queries, csrf, store, accounts, appBaseUrl } = deps;
   const adminOnly = requireAdmin(queries);
-  const refreshLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many refresh attempts. Try again later.' } });
+  const refreshLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false,
+    keyGenerator: makeLimiterKey(deps.tunnelRunning ?? (() => false)),
+    message: { error: 'Too many refresh attempts. Try again later.' },
+  });
 
   router.get('/api/provider-accounts', adminOnly, (_req, res) => {
     // Disconnect-warning data (task §5.A): how many live files reference each

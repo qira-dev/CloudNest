@@ -22,6 +22,7 @@ export interface SettingsShape {
   'share.requirePassword': boolean;
   'share.defaultDownloadLimit': number | null;
   'security.confirmDestructive': boolean;
+  'security.encryptChunks': boolean;
   'domain.publicBaseUrl': string | null;
 }
 
@@ -35,6 +36,7 @@ export const SETTINGS_DEFAULTS: SettingsShape = {
   'share.requirePassword': false,
   'share.defaultDownloadLimit': null,
   'security.confirmDestructive': true,
+  'security.encryptChunks': false,
   'domain.publicBaseUrl': null,
 };
 
@@ -105,7 +107,8 @@ export function validateSetting(key: string, raw: unknown): unknown {
     case 'upload.spaceAwareRouting':
     case 'upload.verifyIntegrity':
     case 'share.requirePassword':
-    case 'security.confirmDestructive': {
+    case 'security.confirmDestructive':
+    case 'security.encryptChunks': {
       if (typeof raw !== 'boolean') throw new SettingsError(`value for ${key} must be a boolean`);
       return raw;
     }

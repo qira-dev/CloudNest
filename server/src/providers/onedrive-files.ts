@@ -18,8 +18,12 @@ import { ProviderError, type ProviderCredentialBundle, type DecryptedProviderApp
 
 export const ONEDRIVE_ROOT_NAME = 'CloudNest Data';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
-/** Hard cap for the V1 simple-upload path; above this a session design is needed. */
+/** Microsoft Graph simple-upload (PUT .../content) official hard limit (4 MiB). */
+export const SIMPLE_UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
+/** Maximum logical chunk object supported per upload call (64 MiB). */
 export const SINGLE_REQUEST_MAX_BYTES = 64 * 1024 * 1024;
+/** Graph upload-session fragment size: 10 MiB (exact multiple of required 320 KiB). */
+const SESSION_SLICE_BYTES = 32 * 320 * 1024;
 export const VALID_AUTHORITIES = new Set(['common', 'consumers', 'organizations']);
 
 function isOneDriveBundle(b: ProviderCredentialBundle): b is Extract<ProviderCredentialBundle, { provider: 'onedrive' }> {
@@ -182,9 +186,127 @@ async function ensureAppRootImpl(
 }
 
 /**
- * Single-request content upload of one logical chunk object.
- * Above the V1 ceiling this refuses rather than silently attempting an
- * untested session-based path.
+ * Microsoft Graph resumable upload session for objects > 4 MiB.
+ * Streams incoming bytes in 320 KiB-aligned slices (10 MiB max in memory) so
+ * 8/16/32/64 MiB chunks succeed against real OneDrive accounts without hitting
+ * Microsoft Graph's 4 MB simple-upload limit.
+ */
+async function uploadViaSession(
+  accessToken: string,
+  rootId: string,
+  objectKey: string,
+  readable: NodeJS.ReadableStream,
+  sizeBytes: number,
+  signal?: AbortSignal,
+): Promise<RemoteObjectRef> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  let uploadUrl: string | null = null;
+  try {
+    const sessionRes = await fetch(`${childPath(rootId, objectKey)}/createUploadSession`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        item: { '@microsoft.graph.conflictBehavior': 'replace', name: objectKey },
+      }),
+      signal: controller.signal,
+    });
+    const sessionText = await sessionRes.text();
+    let sessionJson: { uploadUrl?: string } | null = null;
+    try {
+      sessionJson = sessionText ? (JSON.parse(sessionText) as { uploadUrl?: string }) : null;
+    } catch {
+      sessionJson = null;
+    }
+    if (!sessionRes.ok) throw mapGraphError(sessionRes.status, sessionJson, sessionRes.headers.get('retry-after'));
+    if (!sessionJson?.uploadUrl) throw new ProviderError('provider_unavailable', 502);
+    uploadUrl = sessionJson.uploadUrl;
+
+    let offset = 0;
+    let bufParts: Buffer[] = [];
+    let bufLen = 0;
+    let completedItem: DriveItem | null = null;
+
+    const flushSlice = async (slice: Buffer) => {
+      if (slice.length === 0) return;
+      const start = offset;
+      const end = offset + slice.length - 1;
+      const putRes = await fetch(uploadUrl!, {
+        method: 'PUT',
+        headers: {
+          'content-length': String(slice.length),
+          'content-range': `bytes ${start}-${end}/${sizeBytes}`,
+        },
+        body: new Uint8Array(slice),
+        signal: controller.signal,
+      });
+      const text = await putRes.text();
+      let parsed: DriveItem | null = null;
+      try {
+        parsed = text ? (JSON.parse(text) as DriveItem) : null;
+      } catch {
+        parsed = null;
+      }
+      if (!putRes.ok && putRes.status !== 202) {
+        throw mapGraphError(putRes.status, parsed, putRes.headers.get('retry-after'));
+      }
+      offset += slice.length;
+      if ((putRes.status === 200 || putRes.status === 201) && parsed?.id) {
+        completedItem = parsed;
+      }
+    };
+
+    for await (const chunk of readable) {
+      if (controller.signal.aborted) throw new ProviderError('upload_aborted', 499);
+      let piece = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as unknown as Uint8Array);
+      while (piece.length > 0) {
+        const space = SESSION_SLICE_BYTES - bufLen;
+        if (piece.length < space) {
+          bufParts.push(piece);
+          bufLen += piece.length;
+          break;
+        }
+        bufParts.push(piece.subarray(0, space));
+        const fullSlice = Buffer.concat(bufParts, SESSION_SLICE_BYTES);
+        bufParts = [];
+        bufLen = 0;
+        await flushSlice(fullSlice);
+        piece = piece.subarray(space);
+      }
+    }
+    if (bufLen > 0) {
+      await flushSlice(Buffer.concat(bufParts, bufLen));
+    }
+
+    const finalItem = completedItem as DriveItem | null;
+    if (!finalItem?.id) throw new ProviderError('provider_unavailable', 502);
+    const quickXor = finalItem.file?.hashes?.quickXorHash;
+    return {
+      remoteObjectId: finalItem.id,
+      objectKey,
+      sizeBytes: typeof finalItem.size === 'number' ? finalItem.size : sizeBytes,
+      ...(quickXor ? { providerChecksum: { type: 'onedrive_quickxorhash', value: quickXor } } : {}),
+    };
+  } catch (err) {
+    if (uploadUrl) {
+      void fetch(uploadUrl, { method: 'DELETE' }).catch(() => undefined);
+    }
+    if (err instanceof ProviderError) throw err;
+    if ((err as Error).name === 'AbortError') throw new ProviderError('upload_aborted', 499);
+    throw new ProviderError('provider_unavailable', 502);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+/**
+ * Upload one logical chunk object to OneDrive:
+ * - <= 4 MiB: single-request PUT .../content (fast 1-hop path)
+ * - 4 MiB .. 64 MiB: Microsoft Graph createUploadSession (320 KiB-aligned slices)
  */
 async function uploadObjectStreamImpl(
   bundle: ProviderCredentialBundle,
@@ -195,8 +317,10 @@ async function uploadObjectStreamImpl(
   const { rootId, objectKey, readable, sizeBytes, signal } = params;
   if (sizeBytes <= 0) throw new ProviderError('provider_unavailable', 400);
   if (sizeBytes > SINGLE_REQUEST_MAX_BYTES) {
-    // V1 must not pretend it can upload this object
-    throw new ProviderError('provider_unavailable', 413, 'chunk exceeds the V1 single-request upload ceiling');
+    throw new ProviderError('provider_unavailable', 413, 'chunk exceeds the supported upload ceiling');
+  }
+  if (sizeBytes > SIMPLE_UPLOAD_MAX_BYTES) {
+    return uploadViaSession(fresh.accessToken, rootId, objectKey, readable, sizeBytes, signal);
   }
 
   const controller = new AbortController();

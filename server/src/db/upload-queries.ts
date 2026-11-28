@@ -239,8 +239,8 @@ export function makeUploadQueries(db: Database.Database) {
 
     // ---- chunks and placements ----
     insertChunk: db.prepare(
-      `INSERT INTO file_chunks (id, file_id, chunk_index, offset_bytes, size_bytes, sha256, state, created_at, updated_at)
-       VALUES (@id, @file_id, @chunk_index, @offset_bytes, @size_bytes, @sha256, 'uploaded', @created_at, @updated_at)`,
+      `INSERT INTO file_chunks (id, file_id, chunk_index, offset_bytes, size_bytes, sha256, state, encryption_alg, created_at, updated_at)
+       VALUES (@id, @file_id, @chunk_index, @offset_bytes, @size_bytes, @sha256, 'uploaded', @encryption_alg, @created_at, @updated_at)`,
     ),
     getChunk: db.prepare('SELECT * FROM file_chunks WHERE file_id = ? AND chunk_index = ?'),
     listChunks: db.prepare('SELECT * FROM file_chunks WHERE file_id = ? ORDER BY chunk_index'),
@@ -286,14 +286,18 @@ export function reconcileUploadedPendingQuota(
   if (freshUsedBytes === null || !Number.isFinite(freshUsedBytes) || freshUsedBytes < 0) return 0;
   const pending = db.prepare(
     `SELECT id, size_bytes, used_bytes_at_commit FROM upload_chunk_allocations
-     WHERE provider_account_id = ? AND state = 'uploaded_pending_quota'`,
+     WHERE provider_account_id = ? AND state = 'uploaded_pending_quota'
+     ORDER BY used_bytes_at_commit ASC, created_at ASC`,
   ).all(accountId) as Array<{ id: string; size_bytes: number; used_bytes_at_commit: number | null }>;
   let released = 0;
+  let accounted = 0;
   for (const row of pending) {
     if (row.used_bytes_at_commit === null) continue;
-    if (freshUsedBytes >= row.used_bytes_at_commit + row.size_bytes) {
+    const needed = Math.max(row.used_bytes_at_commit, accounted) + row.size_bytes;
+    if (freshUsedBytes >= needed) {
       db.prepare("UPDATE upload_chunk_allocations SET state = 'released', updated_at = ? WHERE id = ?")
         .run(new Date().toISOString(), row.id);
+      accounted = needed;
       released++;
     }
   }

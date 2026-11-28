@@ -162,6 +162,44 @@ export class MaintenanceService {
     return { directory, databasePath: destination, manifest };
   }
 
+  /**
+   * Scheduled automatic backup with bounded retention.
+   * Uses an `auto-` prefix so pruning ONLY removes older automated snapshots
+   * and never deletes owner-created manual backups.
+   */
+  autoBackup(dbPath: string, counts: Record<string, number>, keepCount = 7): BackupResult {
+    const result = this.backup(dbPath, counts);
+    const parent = path.dirname(result.directory);
+    const base = path.basename(result.directory);
+    const autoDir = path.join(parent, `auto-${base}`);
+    fs.renameSync(result.directory, autoDir);
+    this.pruneAutoBackups(keepCount);
+    return {
+      directory: autoDir,
+      databasePath: path.join(autoDir, 'cloudnest.db'),
+      manifest: result.manifest,
+    };
+  }
+
+  pruneAutoBackups(keepCount = 7): number {
+    const root = path.join(this.dataDir, 'backups');
+    if (!fs.existsSync(root)) return 0;
+    const autoDirs = fs.readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name.startsWith('auto-'))
+      .map((e) => e.name)
+      .sort((a, b) => b.localeCompare(a));
+    let removed = 0;
+    for (const stale of autoDirs.slice(Math.max(1, keepCount))) {
+      try {
+        fs.rmSync(path.join(root, stale), { recursive: true, force: true });
+        removed++;
+      } catch {
+        // best-effort retention cleanup
+      }
+    }
+    return removed;
+  }
+
   listBackups(): Array<{ directory: string; createdAt: string; databaseBytes: number; appVersion: string }> {
     const root = path.join(this.dataDir, 'backups');
     if (!fs.existsSync(root)) return [];

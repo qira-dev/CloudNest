@@ -136,6 +136,10 @@ test('Content-Disposition strips CR/LF and always carries a UTF-8 form', () => {
   // a unicode name survives in the encoded form
   const unicode = contentDisposition('বাংলা ফাইল.txt');
   assert.ok(unicode.includes("filename*=UTF-8''"));
+  // inline disposition is honored for media streaming
+  const inline = contentDisposition('clip.mp4', 'inline');
+  assert.ok(inline.startsWith('inline;'));
+  assert.ok(inline.includes('filename="clip.mp4"'));
 });
 
 test('an unsafe or missing Content-Type falls back to octet-stream', () => {

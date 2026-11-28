@@ -68,7 +68,14 @@ export class TrashService {
       this.db.prepare(
         "UPDATE transfer_jobs SET state = 'cancelled', updated_at = ? WHERE file_id = ? AND job_type = 'delete' AND state IN ('queued','deletion_pending')",
       ).run(new Date().toISOString(), fileId);
-      this.db.prepare("UPDATE files SET trashed_at = NULL, state = 'completed' WHERE id = ?").run(fileId);
+      const fileInfo = this.db.prepare('SELECT chunk_count FROM files WHERE id = ?').get(fileId) as { chunk_count: number };
+      const activeChunks = (this.db.prepare(
+        `SELECT COUNT(DISTINCT c.id) AS n FROM file_chunks c
+         JOIN chunk_placements p ON p.chunk_id = c.id
+         WHERE c.file_id = ? AND p.is_active = 1`,
+      ).get(fileId) as { n: number }).n;
+      const restoredState = fileInfo.chunk_count > 0 && activeChunks < fileInfo.chunk_count ? 'needs_repair' : 'completed';
+      this.db.prepare('UPDATE files SET trashed_at = NULL, state = ? WHERE id = ?').run(restoredState, fileId);
     });
     txn();
   }

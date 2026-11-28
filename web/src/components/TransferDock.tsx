@@ -1,15 +1,12 @@
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, CloudUpload, Download, Upload } from 'lucide-react';
 import { formatBytes } from './ui.js';
 import { useI18n } from '../i18n-context.js';
 
 /**
- * Roadmap Phase 4 (§4.2): the always-available transfer dock. Rows come ONLY
- * from the server's durable job state (never a local counter), so what the
- * dock shows is true on every page — including a job whose browser tab moved
- * away, whose frozen progress is exactly what the server still records.
- * Session-21 batch-B: the dock defaults to a collapsed pill (icon + count +
- * micro progress ring) so it stops eating the corner it sits in; expanding
- * it reserves content space (the app adds .content-dock-reserve).
+ * Always-available transfer dock fed strictly from server-persisted job rows,
+ * enhanced with truthful observed throughput (MB/s) and ETA computed only from
+ * real byte progression between server polls.
  */
 
 export interface UploadDockJob {
@@ -28,7 +25,24 @@ export interface DownloadDockJob {
   bytesCompleted: number;
 }
 
+interface SpeedSample {
+  lastBytes: number;
+  lastTs: number;
+  bps: number;
+}
+
 const ACTIVE_STATES = new Set(['queued', 'running', 'paused']);
+
+function formatEta(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  if (seconds < 60) return `~${Math.ceil(seconds)}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.round(seconds % 60);
+  if (mins < 60) return secs > 0 ? `~${mins}m ${secs}s` : `~${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins > 0 ? `~${hrs}h ${remMins}m` : `~${hrs}h`;
+}
 
 export function TransferDock({
   uploads,
@@ -46,17 +60,68 @@ export function TransferDock({
   onToggleCollapsed: () => void;
 }) {
   const { t, tf, plural } = useI18n();
+  const samplesRef = useRef<Map<string, SpeedSample>>(new Map());
+  const [speeds, setSpeeds] = useState<Record<string, number>>({});
 
   const visibleUploads = uploads.filter((job) => ACTIVE_STATES.has(job.state));
   const visibleDownloads = downloads.filter((job) => ACTIVE_STATES.has(job.state));
+
+  useEffect(() => {
+    const now = Date.now();
+    const activeIds = new Set<string>();
+    const nextSpeeds: Record<string, number> = {};
+    const allJobs = [
+      ...visibleUploads.map((j) => ({ id: j.jobId, bytes: j.bytesCompleted, state: j.state })),
+      ...visibleDownloads.map((j) => ({ id: j.jobId, bytes: j.bytesCompleted, state: j.state })),
+    ];
+    for (const job of allJobs) {
+      activeIds.add(job.id);
+      const prev = samplesRef.current.get(job.id);
+      if (!prev) {
+        samplesRef.current.set(job.id, { lastBytes: job.bytes, lastTs: now, bps: 0 });
+        continue;
+      }
+      if (job.state !== 'running') {
+        samplesRef.current.set(job.id, { lastBytes: job.bytes, lastTs: now, bps: 0 });
+        continue;
+      }
+      const dtSec = (now - prev.lastTs) / 1000;
+      const dBytes = job.bytes - prev.lastBytes;
+      if (dtSec >= 0.5 && dBytes > 0) {
+        const instantBps = dBytes / dtSec;
+        const smoothed = prev.bps > 0 ? prev.bps * 0.4 + instantBps * 0.6 : instantBps;
+        samplesRef.current.set(job.id, { lastBytes: job.bytes, lastTs: now, bps: smoothed });
+        nextSpeeds[job.id] = smoothed;
+      } else if (prev.bps > 0 && dtSec < 12) {
+        nextSpeeds[job.id] = prev.bps;
+      }
+    }
+    for (const key of samplesRef.current.keys()) {
+      if (!activeIds.has(key)) samplesRef.current.delete(key);
+    }
+    setSpeeds(nextSpeeds);
+  }, [uploads, downloads]);
+
   if (visibleUploads.length === 0 && visibleDownloads.length === 0) return null;
 
   const percent = (done: number, total: number | null): number =>
     total !== null && total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
 
+  const telemetryLine = (jobId: string, done: number, total: number | null, state: string): string => {
+    const pct = percent(done, total);
+    const bps = state === 'running' ? (speeds[jobId] ?? 0) : 0;
+    const parts: string[] = [`${pct}%`];
+    if (bps > 0) {
+      parts.push(`${formatBytes(Math.round(bps))}/s`);
+      if (total !== null && total > done) {
+        const eta = formatEta((total - done) / bps);
+        if (eta) parts.push(`${eta} left`);
+      }
+    }
+    return parts.join(' · ');
+  };
+
   const count = visibleUploads.length + visibleDownloads.length;
-  // Aggregate ring on the collapsed pill: honest share of bytes moved over the
-  // bytes the durable jobs account for (0 while sizes are unknown).
   const totalDone = [...visibleUploads, ...visibleDownloads].reduce<number>((sum, job) => sum + job.bytesCompleted, 0);
   const totalSize = [
     ...visibleUploads.map((job) => job.sizeBytes),
@@ -123,6 +188,7 @@ export function TransferDock({
                 <div className="progress-track dock-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                   <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
+                <span className="muted small">{telemetryLine(job.jobId, job.bytesCompleted, job.sizeBytes, job.state)}</span>
               </div>
               <span className={`state state-${job.state === 'paused' ? 'bad' : 'warn'}`}>
                 {(t.states.job as Record<string, string | undefined>)[job.state] ?? job.state}
@@ -140,6 +206,7 @@ export function TransferDock({
                 <div className="progress-track dock-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                   <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
+                <span className="muted small">{telemetryLine(job.jobId, job.bytesCompleted, job.requestedBytes, job.state)}</span>
               </div>
               <span className={`state state-${job.state === 'paused' ? 'bad' : 'warn'}`}>
                 {(t.states.job as Record<string, string | undefined>)[job.state] ?? job.state}

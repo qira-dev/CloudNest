@@ -151,19 +151,7 @@ interface ProviderSlot {
 function buildProviderSlots(accounts: AccountDetail[], tier: 'personal' | 'business' = 'personal'): ProviderSlot[] {
   if (tier === 'business') {
     const list = accounts.filter((a) => a.provider === 's3');
-    if (list.length === 0) {
-      return [{
-        provider: 's3',
-        label: 'S3-compatible',
-        status: 'muted',
-        statusKey: 'notConnected',
-        usedBytes: null,
-        totalBytes: null,
-        unlimited: false,
-        experimental: false,
-        action: 'connect',
-      }];
-    }
+    if (list.length === 0) return [];
     return list.map((a) => {
       const hasError = a.status === 'error';
       const needsReauth = a.status === 'needs_reauth';
@@ -187,19 +175,11 @@ function buildProviderSlots(accounts: AccountDetail[], tier: 'personal' | 'busin
       };
     });
   }
-  return PROVIDER_ORDER.map((provider) => {
+  const slots: ProviderSlot[] = [];
+  for (const provider of PROVIDER_ORDER) {
     const label = PROVIDER_LABELS[provider] ?? provider;
     const list = accounts.filter((a) => a.provider === provider);
-    if (list.length === 0) {
-      return {
-        provider, label,
-        status: 'muted', statusKey: 'notConnected',
-        usedBytes: null, totalBytes: null,
-        unlimited: false,
-        experimental: provider === 'mega',
-        action: 'connect',
-      } as ProviderSlot;
-    }
+    if (list.length === 0) continue;
     const hasError = list.some((a) => a.status === 'error');
     const needsReauth = list.some((a) => a.status === 'needs_reauth');
     const allDisconnected = list.every((a) => a.status === 'disconnected');
@@ -209,9 +189,6 @@ function buildProviderSlots(accounts: AccountDetail[], tier: 'personal' | 'busin
     else if (needsReauth) { status = 'warn'; statusKey = 'needsAttention'; }
     else if (allDisconnected) { status = 'muted'; statusKey = 'notConnected'; }
     else if (list.some((a) => a.quotaStatus !== 'current')) { status = 'warn'; statusKey = 'quotaStale'; }
-    // Only show a provider total when every account has a fresh, numeric quota.
-    // Owner-confirmed shared scopes count once; the least-free fresh observation
-    // is used when members report slightly different values.
     const unlimited = list.some((a) => a.status === 'connected' && a.quotaStatus === 'current' && a.quotaUnlimited);
     const fullyKnown = !unlimited && list.every((a) =>
       a.status === 'connected' && a.quotaStatus === 'current' &&
@@ -232,14 +209,15 @@ function buildProviderSlots(accounts: AccountDetail[], tier: 'personal' | 'busin
     const quotaRows = [...uniqueQuotas.values()];
     const usedBytes = fullyKnown ? quotaRows.reduce((sum, a) => sum + (a.quotaUsedBytes ?? 0), 0) : null;
     const totalBytes = fullyKnown ? quotaRows.reduce((sum, a) => sum + (a.quotaTotalBytes ?? 0), 0) : null;
-    return {
+    slots.push({
       provider, label, status, statusKey,
       usedBytes, totalBytes,
       unlimited,
       experimental: provider === 'mega',
       action: allDisconnected ? 'connect' : 'manage',
-    };
-  });
+    });
+  }
+  return slots;
 }
 
 interface RecentFile {
@@ -551,6 +529,20 @@ export function DashboardPage({ onNavigate, isMember = false }: { onNavigate: (p
           <h2 className="section-title">{t.dashboard.providersTitle}</h2>
           {loading && accounts.length === 0 ? (
             <section className="card"><SkeletonRows rows={2} /></section>
+          ) : slots.length === 0 ? (
+            <section className="card">
+              <EmptyState
+                icon={Database}
+                title={t.dashboard.metric.connectHint}
+                body={tier === 'business'
+                  ? 'Connect an S3-compatible bucket (Cloudflare R2, Backblaze B2, Wasabi, AWS S3) to activate your business pool.'
+                  : 'Connect your first cloud account (Google Drive, Dropbox, OneDrive, or pCloud) to start pooling storage.'}
+              >
+                <button type="button" className="btn-primary" onClick={() => onNavigate('Cloud Accounts')}>
+                  + {t.accounts.connectAccount}
+                </button>
+              </EmptyState>
+            </section>
           ) : (
             <div className="provider-grid">
               {slots.map((slot) => {

@@ -1,0 +1,364 @@
+/* ============================================================================
+   Phase 2 & 3 UI Polish — Drawers, Inline Media Preview, Command Palette,
+   Grouped Settings Navigation, and Files Drag-and-Drop.
+   Reads only --cn-* tokens from tokens.css (Light + Dark theme native).
+   ========================================================================== */
+
+/* --- Slide-over Drawers (File Inspector & Provider OAuth Config) ---------- */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--cn-overlay);
+  display: flex;
+  justify-content: flex-end;
+  animation: drawerFadeIn 140ms ease-out;
+}
+
+.drawer-panel {
+  width: min(480px, 100vw);
+  height: 100%;
+  background: var(--cn-surface);
+  border-left: 1px solid var(--cn-border);
+  box-shadow: var(--cn-shadow-dialog);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: drawerSlideIn 160ms ease-out;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.drawer-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.drawer-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cn-text);
+}
+
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.drawer-meta li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--cn-border);
+  font-size: 13px;
+}
+
+.drawer-meta li:last-child {
+  border-bottom: none;
+}
+
+/* --- Inline Media Preview Stage ------------------------------------------- */
+.preview-stage {
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-img {
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  display: block;
+}
+
+.preview-video {
+  width: 100%;
+  max-height: 320px;
+  background: #000;
+  display: block;
+}
+
+.preview-audio-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 24px 16px;
+  width: 100%;
+}
+
+.preview-audio {
+  width: 100%;
+}
+
+.preview-pdf {
+  width: 100%;
+  height: 360px;
+  border: none;
+  background: #fff;
+}
+
+.preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  color: var(--cn-text-muted);
+}
+
+/* --- Clickable file name trigger ------------------------------------------ */
+.file-name-trigger {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--cn-text);
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+}
+
+.file-name-trigger:hover {
+  color: var(--cn-primary);
+  text-decoration: underline;
+}
+
+/* --- Files Page Drag-and-Drop Surface ------------------------------------- */
+.files-drop-surface {
+  position: relative;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.files-drop-surface.is-drag-over {
+  border-color: var(--cn-primary);
+  box-shadow: 0 0 0 2px var(--cn-primary-soft);
+}
+
+.files-drop-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--cn-primary-soft);
+  color: var(--cn-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* --- Grouped Settings Sidebar Navigation ---------------------------------- */
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+
+.settings-nav-group:last-child {
+  margin-bottom: 0;
+}
+
+.settings-nav-group-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cn-text-muted);
+  padding: 4px 10px 4px;
+}
+
+/* --- Command Palette (Ctrl+K / Cmd+K) ------------------------------------- */
+.cmdk-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  border-radius: 7px;
+  padding: 5px 9px;
+  cursor: pointer;
+  color: var(--cn-text-muted);
+  font-size: 12px;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.cmdk-trigger:hover {
+  border-color: var(--cn-primary);
+  color: var(--cn-text);
+}
+
+.cmdk-trigger kbd,
+.cmdk-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--cn-text-muted);
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--cn-overlay);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+}
+
+.cmdk-dialog {
+  width: min(560px, 100%);
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 12px;
+  box-shadow: var(--cn-shadow-dialog);
+  overflow: hidden;
+}
+
+.cmdk-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--cn-border);
+}
+
+.cmdk-input {
+  flex: 1;
+  border: none !important;
+  background: transparent !important;
+  color: var(--cn-text);
+  font-size: 14px;
+  outline: none !important;
+  box-shadow: none !important;
+  padding: 2px 0 !important;
+}
+
+.cmdk-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cmdk-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cn-text);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.cmdk-item.active,
+.cmdk-item:hover {
+  background: var(--cn-primary-soft);
+  color: var(--cn-primary);
+}
+
+.cmdk-item-label {
+  flex: 1;
+  min-width: 0;
+}
+
+@keyframes drawerFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes drawerSlideIn {
+  from { transform: translateX(24px); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@media (max-width: 767px) {
+  .cmdk-trigger {
+    display: none;
+  }
+}
+
+/* --- Connect Storage 2-Step Drawer ---------------------------------------- */
+.connect-provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.connect-provider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--cn-border);
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, background 120ms ease, transform 120ms ease;
+}
+
+.connect-provider-row:hover {
+  border-color: var(--cn-primary);
+  background: var(--cn-primary-soft);
+}
+
+.connect-provider-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.connect-ready-box {
+  padding: 18px;
+  border-radius: 10px;
+  border: 1px solid var(--cn-border);
+  background: var(--cn-surface-muted);
+}
+
+.connect-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--cn-success-text);
+  margin-bottom: 8px;
+}

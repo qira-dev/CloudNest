@@ -45,3 +45,12 @@ test('DATA_DIR override resolves to an absolute path', () => {
   assert.equal(config.dataDir, path.resolve(tmp));
   assert.equal(config.dbPath, path.join(path.resolve(tmp), 'cloudnest.db'));
 });
+
+test('CLOUDNEST_DATA_DIR fallback and HOST binding are honored and validated', () => {
+  const tmp = path.join(os.tmpdir(), `cloudnest-docker-${Date.now()}`);
+  const config = loadConfig({ CLOUDNEST_DATA_DIR: tmp, HOST: '0.0.0.0' });
+  assert.equal(config.dataDir, path.resolve(tmp));
+  assert.equal(config.host, '0.0.0.0');
+  assert.equal(loadConfig({}).host, '127.0.0.1');
+  assert.throws(() => loadConfig({ HOST: '192.168.1.99' }), /Invalid HOST/);
+});

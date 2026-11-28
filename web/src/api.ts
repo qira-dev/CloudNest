@@ -1,8 +1,23 @@
 /** Tiny CSRF-aware API client for the CloudNest UI. */
 
 let csrfToken = '';
+let onUnauthorized: (() => void) | null = null;
 
-async function request(
+/** Register a global callback invoked when an authenticated API call returns 401. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
+function isAuthOrPublicPath(path: string): boolean {
+  return (
+    path.startsWith('/api/auth/') ||
+    path.startsWith('/api/setup') ||
+    path.startsWith('/api/public/') ||
+    path === '/api/health'
+  );
+}
+
+async function rawFetch(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
@@ -32,6 +47,37 @@ async function request(
     data = null;
   }
   return { status: res.status, data, retryAfterMs: retrySeconds !== null ? retrySeconds * 1000 : null };
+}
+
+async function request(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<{ status: number; data: unknown; retryAfterMs?: number | null }> {
+  let result = await rawFetch(method, path, body, extraHeaders);
+
+  // Auto-recover ONCE from a stale CSRF token (e.g. after server restart or session rotation)
+  if (
+    method !== 'GET' &&
+    result.status === 403 &&
+    typeof (result.data as { error?: unknown } | null)?.error === 'string' &&
+    String((result.data as { error: string }).error).toLowerCase().includes('csrf')
+  ) {
+    try {
+      await refreshCsrfToken();
+      result = await rawFetch(method, path, body, extraHeaders);
+    } catch {
+      // fall through with original 403
+    }
+  }
+
+  // Auto-redirect to Login when a previously authenticated session expires (401)
+  if (result.status === 401 && !isAuthOrPublicPath(path) && onUnauthorized) {
+    onUnauthorized();
+  }
+
+  return result;
 }
 
 /** Always fetch a token before the first unsafe request and after auth changes. */
@@ -287,6 +333,12 @@ export const api = {
 
   /** URL for a browser-native download (Range/resume handled by the browser). */
   downloadUrl: (fileId: string) => `/api/files/${fileId}/download`,
+  /** URL for inline media/document preview (honours Content-Disposition: inline + Range 206). */
+  inlineUrl: (fileId: string) => `/api/files/${fileId}/download?inline=1`,
+  /** Fetch recent security/operational audit events (admin only). */
+  auditEvents: () => request('GET', '/api/maintenance/audit-events/export?format=json'),
+  /** Downloadable audit log export URL (JSON or CSV). */
+  auditExportUrl: (format: 'json' | 'csv') => `/api/maintenance/audit-events/export?format=${format}`,
 
   /** Internal: expose the CSRF token flow for raw-body uploads. */
   refreshCsrf: refreshCsrfToken,

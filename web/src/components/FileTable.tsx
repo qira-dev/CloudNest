@@ -140,7 +140,18 @@ export function FileTable({ rows, reload, footer, resetKey, onDetails }: FileTab
                     the Actions column. */}
                 <span className="file-name-cell">
                   <TypeIcon name={file.originalName} />
-                  <span className="ellipsis">{file.originalName}</span>
+                  {onDetails ? (
+                    <button
+                      type="button"
+                      className="file-name-trigger ellipsis"
+                      onClick={() => onDetails(file)}
+                      title={file.originalName}
+                    >
+                      {file.originalName}
+                    </button>
+                  ) : (
+                    <span className="ellipsis">{file.originalName}</span>
+                  )}
                   {file.needsReconnect && (
                     <span
                       title={tf(t.table.reconnectTooltip, {

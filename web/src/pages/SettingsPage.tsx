@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { ChangePasswordPanel } from './AuthPages.js';
 import { UsersPanel } from './UsersPanel.js';
 import { ProviderSetupCard } from '../components/ProviderSetupCard.js';
+import { AuditLogPanel } from '../components/AuditLogPanel.js';
 import { applyTheme, currentTheme, type Theme } from '../theme.js';
 import { setConfirmDestructivePreference, confirmDestructive } from '../confirm.js';
 import { formatBytes, formatDateTime } from '../components/ui.js';
@@ -38,6 +39,7 @@ interface Settings {
   'share.requirePassword': boolean;
   'share.defaultDownloadLimit': number | null;
   'security.confirmDestructive': boolean;
+  'security.encryptChunks': boolean;
   'domain.publicBaseUrl': string | null;
 }
 
@@ -333,34 +335,43 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
         </select>
       </label>
       <div className="tabs settings-tabs" role="tablist" aria-orientation="vertical" aria-label={t.settings.tabsAria}>
-        {SECTION_KEYS.map((key) => (
-          <button
-            key={key}
-            id={`settings-tab-${key}`}
-            type="button"
-            role="tab"
-            aria-selected={section === key}
-            aria-controls={section === key ? `settings-panel-${key}` : undefined}
-            tabIndex={section === key ? 0 : -1}
-            className={`tab settings-tab${section === key ? ' active' : ''}`}
-            onClick={() => setSection(key)}
-            onKeyDown={(e) => {
-              // Vertical tabs move with Up/Down; Home/End jump to the ends.
-              const idx = SECTION_KEYS.findIndex((x) => x === key);
-              let next: number | null = null;
-              if (e.key === 'ArrowDown') next = (idx + 1) % SECTION_KEYS.length;
-              else if (e.key === 'ArrowUp') next = (idx - 1 + SECTION_KEYS.length) % SECTION_KEYS.length;
-              else if (e.key === 'Home') next = 0;
-              else if (e.key === 'End') next = SECTION_KEYS.length - 1;
-              if (next !== null) {
-                e.preventDefault();
-                setSection(SECTION_KEYS[next]!);
-                document.getElementById(`settings-tab-${SECTION_KEYS[next]!}`)?.focus();
-              }
-            }}
-          >
-            {key === 'providerSetup' ? t.settings.providerSetup.title : key === 'users' ? t.users.title : t.settings.tab[key]}
-          </button>
+        {([
+          { label: 'Workspace', keys: ['general', 'upload', 'downloads', 'sharing'] as SectionKey[] },
+          { label: 'Cloud & Network', keys: ['domain', 'providerSetup'] as SectionKey[] },
+          { label: 'Security & Access', keys: ['users', 'security'] as SectionKey[] },
+          { label: 'Maintenance', keys: ['system', 'diagnostics'] as SectionKey[] },
+        ]).map((group) => (
+          <div key={group.label} className="settings-nav-group">
+            <span className="settings-nav-group-label">{group.label}</span>
+            {group.keys.map((key) => (
+              <button
+                key={key}
+                id={`settings-tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={section === key}
+                aria-controls={section === key ? `settings-panel-${key}` : undefined}
+                tabIndex={section === key ? 0 : -1}
+                className={`tab settings-tab${section === key ? ' active' : ''}`}
+                onClick={() => setSection(key)}
+                onKeyDown={(e) => {
+                  const idx = SECTION_KEYS.findIndex((x) => x === key);
+                  let next: number | null = null;
+                  if (e.key === 'ArrowDown') next = (idx + 1) % SECTION_KEYS.length;
+                  else if (e.key === 'ArrowUp') next = (idx - 1 + SECTION_KEYS.length) % SECTION_KEYS.length;
+                  else if (e.key === 'Home') next = 0;
+                  else if (e.key === 'End') next = SECTION_KEYS.length - 1;
+                  if (next !== null) {
+                    e.preventDefault();
+                    setSection(SECTION_KEYS[next]!);
+                    document.getElementById(`settings-tab-${SECTION_KEYS[next]!}`)?.focus();
+                  }
+                }}
+              >
+                {key === 'providerSetup' ? t.settings.providerSetup.title : key === 'users' ? t.users.title : t.settings.tab[key]}
+              </button>
+            ))}
+          </div>
         ))}
       </div>
       </div>
@@ -721,9 +732,24 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
             </section>
           )}
           <section className="card">
+            <h2>Zero-Trust Chunk Encryption (AES-256-GCM)</h2>
+            <p className="muted small">
+              Encrypt every newly uploaded chunk with a unique HKDF-derived AES-256-GCM key before bytes leave your server. Cloud providers only ever store opaque ciphertext. Existing unencrypted files remain readable.
+            </p>
+            <label className="checkbox-row" style={{ marginTop: 10 }}>
+              <input
+                type="checkbox"
+                checked={settings['security.encryptChunks'] === true}
+                onChange={(e) => void save({ 'security.encryptChunks': e.target.checked })}
+              />
+              <span>Encrypt new file chunks at rest (requires backing up <code>credential-master.key</code> for disaster recovery)</span>
+            </label>
+          </section>
+          <section className="card">
             <h2>{t.settings.security.providerStatus}</h2>
             <p className="muted small">{t.settings.security.providerStatusNote}</p>
           </section>
+          <AuditLogPanel />
         </>
         </div>
       )}

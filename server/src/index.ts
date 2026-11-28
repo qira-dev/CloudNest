@@ -81,22 +81,13 @@ const scheduler = createBackgroundScheduler({
   accounts: app.get('providerAccounts') as import('./services/provider-account-service.js').ProviderAccountService | undefined,
   store: app.get('credentialsStore') as import('./providers/credentials-store.js').CredentialsStore | undefined,
   metrics: app.get('providerMetrics') as import('./metrics/provider-metrics.js').ProviderMetrics | undefined,
+  autoBackup: app.get('autoBackup') as (() => { directory: string }) | undefined,
 });
 void scheduler.runAllOnce();
 scheduler.start();
 
-// deletions that were interrupted must not be silently abandoned
-const deletions = app.get('deletions') as { resumePending: () => Promise<{ attempted: number; completed: number }> } | undefined;
-if (deletions) {
-  void deletions.resumePending().then((r) => {
-    if (r.attempted > 0) console.log(`[cloudnest] deletion recovery: ${r.completed}/${r.attempted} completed`);
-  }).catch(() => {
-    // pending obligations remain recorded for a later retry
-  });
-}
-
-const server = app.listen(config.port, '127.0.0.1', () => {
-  console.log(`[cloudnest] listening on http://127.0.0.1:${config.port}`);
+const server = app.listen(config.port, config.host, () => {
+  console.log(`[cloudnest] listening on http://${config.host}:${config.port}`);
   console.log(`[cloudnest] data directory: ${config.dataDir}`);
 });
 

@@ -1,8 +1,5 @@
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.js';
-import { AcceptInvitePage } from './pages/EntryPage.js';
-import { PublicSharePage } from './pages/PublicSharePage.js';
 import { I18nProvider } from './i18n-context.js';
 import { UiModeProvider } from './ui-mode-context.js';
 // Self-hosted Inter (OFL-licensed, no CDN) — the reference design's typeface.
@@ -10,7 +7,15 @@ import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
-import './styles.css';
+import './styles/index.css';
+
+const App = lazy(() => import('./App.js'));
+const AcceptInvitePage = lazy(() =>
+  import('./pages/EntryPage.js').then((m) => ({ default: m.AcceptInvitePage })),
+);
+const PublicSharePage = lazy(() =>
+  import('./pages/PublicSharePage.js').then((m) => ({ default: m.PublicSharePage })),
+);
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root not found');
@@ -23,24 +28,22 @@ const isPublicShareRoute =
 
 createRoot(container).render(
   <StrictMode>
-    {/* One i18n instance above everything: entry page, shell and all pages
-        share a single language preference (persisted UI preference). The UI
-        mode (personal vs business provider surfaces) is the same kind of
-        per-browser preference, chosen once after login. */}
     <I18nProvider>
       <UiModeProvider>
-        {isAcceptRoute ? (
-          <AcceptInvitePage
-            onDone={() => {
-              window.history.replaceState({}, '', '/');
-              window.location.assign('/');
-            }}
-          />
-        ) : isPublicShareRoute ? (
-          <PublicSharePage />
-        ) : (
-          <App />
-        )}
+        <Suspense fallback={<div className="auth-card">Loading…</div>}>
+          {isAcceptRoute ? (
+            <AcceptInvitePage
+              onDone={() => {
+                window.history.replaceState({}, '', '/');
+                window.location.assign('/');
+              }}
+            />
+          ) : isPublicShareRoute ? (
+            <PublicSharePage />
+          ) : (
+            <App />
+          )}
+        </Suspense>
       </UiModeProvider>
     </I18nProvider>
   </StrictMode>,

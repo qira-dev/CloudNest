@@ -6,6 +6,7 @@ import {
 } from '../uploads/upload-service.js';
 import type { SettingsService } from '../settings/settings-service.js';
 import { assertAllowedChunkSizeMiB, DEFAULT_CHUNK_SIZE_MIB, mibToBytes, ChunkMathError } from '../uploads/chunk-math.js';
+import { CHUNK_ENCRYPTION_ALG, CHUNK_ENVELOPE_OVERHEAD, createChunkEncryptStream } from '../uploads/chunk-crypto.js';
 import type { CredentialsStore } from '../providers/credentials-store.js';
 import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
@@ -107,10 +108,7 @@ export function rawChunkRouter(deps: {
     try {
       const adapter = getAdapter(providerId);
       if (!adapter?.findAppObjectByKey) return null;
-      const bundle = deps.uploads.loadBundleFor(accountId);
-      const appConfig = providerId === 'mega' || providerId === 'pcloud'
-        ? undefined
-        : deps.store.getConfig(providerId)?.config ?? undefined;
+      const { bundle, appConfig } = await deps.uploads.loadValidBundleFor(accountId);
       const found = await adapter.findAppObjectByKey(bundle, rootId, objectKey, appConfig);
       return found?.remoteObjectId ?? null;
     } catch {
@@ -179,21 +177,25 @@ export function rawChunkRouter(deps: {
         }
         const rootId = await deps.uploads.ensureOrCreateRoot(accountRow.id);
         rootIdForProbe = rootId;
-        const bundle = deps.uploads.loadBundleFor(accountRow.id);
-        const appConfig = accountRow.provider === 'mega' || accountRow.provider === 'pcloud'
-          ? undefined
-          : deps.store.getConfig(accountRow.provider)?.config ?? undefined;
+        const { bundle, appConfig } = await deps.uploads.loadValidBundleFor(accountRow.id);
 
-        // stream the request body: hash it while forwarding the same bytes
+        // stream the request body: hash plaintext while forwarding (and optionally encrypting)
+        const encryptEnabled = deps.settings.get('security.encryptChunks') === true && Boolean(job.file_id);
         const counter = deps.uploads.hashingTransform();
         const abort = new AbortController();
         req.on('aborted', () => abort.abort());
-        const stream = req.pipe(counter);
+        const hashedStream = req.pipe(counter);
+        const outboundStream = encryptEnabled
+          ? hashedStream.pipe(createChunkEncryptStream(deps.store.getKey().key, job.file_id!, chunkIndex))
+          : hashedStream;
+        const outboundSize = encryptEnabled
+          ? allocation.size_bytes + CHUNK_ENVELOPE_OVERHEAD
+          : allocation.size_bytes;
         const ref = await adapter.uploadObjectStream(
           bundle,
           {
-            rootId, objectKey, name: objectKey, readable: stream,
-            sizeBytes: allocation.size_bytes, signal: abort.signal,
+            rootId, objectKey, name: objectKey, readable: outboundStream,
+            sizeBytes: outboundSize, signal: abort.signal,
           },
           appConfig,
         );
@@ -207,11 +209,10 @@ export function rawChunkRouter(deps: {
           failureRecorded = true;
           throw new UploadError('chunk_size_mismatch', 400);
         }
-        // M12.a `upload.verifyIntegrity`: when enabled, a provider checksum is
-        // honoured when AND ONLY when its algorithm is the same as ours. A
-        // mismatch is a failure; a different algorithm is never compared and
-        // never labelled as a verified checksum.
-        if (deps.settings.get('upload.verifyIntegrity')) {
+        // M12.a `upload.verifyIntegrity`: for plaintext chunks, verify matching
+        // provider checksum algorithms; encrypted chunks are verified on read
+        // by GCM auth tag + decrypted plaintext SHA-256.
+        if (!encryptEnabled && deps.settings.get('upload.verifyIntegrity')) {
           const verdict = compareProviderChecksum(ref.providerChecksum, sha256);
           if (verdict === 'mismatch') {
             deps.uploads.recordFailure({
@@ -225,8 +226,9 @@ export function rawChunkRouter(deps: {
         const result = deps.uploads.commitChunk({
           jobId, chunkIndex, accountId: allocation.provider_account_id, objectKey,
           remoteObjectId: ref.remoteObjectId, sha256, sizeBytes: bytes,
-          providerChecksumType: ref.providerChecksum?.type,
-          providerChecksumValue: ref.providerChecksum?.value,
+          providerChecksumType: encryptEnabled ? undefined : ref.providerChecksum?.type,
+          providerChecksumValue: encryptEnabled ? undefined : ref.providerChecksum?.value,
+          encryptionAlg: encryptEnabled ? CHUNK_ENCRYPTION_ALG : null,
         });
         recordProviderCall(uploadedProviderId, true, null);
         recordProviderBytes(uploadedProviderId, 'up', bytes);
@@ -487,7 +489,7 @@ export function uploadsRouter(deps: {
         });
         attemptObjectKey = begun.objectKey;
         attemptAccountId = allocation.provider_account_id;
-        if (accountRow.provider !== 's3') {
+        if (accountRow.provider !== 's3' || deps.settings.get('security.encryptChunks') === true) {
           res.json({ mode: 'proxy' });
           return;
         }

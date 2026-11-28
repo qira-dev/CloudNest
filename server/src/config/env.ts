@@ -12,6 +12,7 @@ import envPaths from 'env-paths';
  */
 
 export interface AppConfig {
+  host: string;
   port: number;
   nodeEnv: 'development' | 'production' | 'test';
   dataDir: string;
@@ -19,6 +20,17 @@ export interface AppConfig {
   appVersion: string;
   /** Canonical origin for OAuth callbacks. Never derived from a Host header. */
   appBaseUrl: string;
+}
+
+const ALLOWED_BIND_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '0.0.0.0', '::']);
+
+function parseHost(raw: string | undefined): string {
+  if (raw === undefined || raw.trim() === '') return '127.0.0.1';
+  const value = raw.trim();
+  if (!ALLOWED_BIND_HOSTS.has(value)) {
+    throw new Error(`Invalid HOST value: ${JSON.stringify(raw)}. Use 127.0.0.1, localhost, ::1, 0.0.0.0, or ::.`);
+  }
+  return value;
 }
 
 function parseAppBaseUrl(raw: string | undefined, fallbackOrigin: string): string {
@@ -78,12 +90,14 @@ function resolveDataDir(raw: string | undefined): string {
 
 /** Load and validate configuration once. Reads .env when present. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const host = parseHost(env.HOST);
   const port = parsePort(env.PORT);
   const nodeEnv = parseNodeEnv(env.NODE_ENV);
-  const dataDir = resolveDataDir(env.DATA_DIR);
+  const dataDir = resolveDataDir(env.DATA_DIR ?? env.CLOUDNEST_DATA_DIR);
   const dbPath = path.join(dataDir, 'cloudnest.db');
   const appBaseUrl = parseAppBaseUrl(env.APP_BASE_URL, `http://127.0.0.1:${port}`);
   return {
+    host,
     port,
     nodeEnv,
     dataDir,

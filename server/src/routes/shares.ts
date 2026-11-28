@@ -13,6 +13,7 @@ import type { SettingsService } from '../settings/settings-service.js';
 import type Database from 'better-sqlite3';
 import { revokeGrantsForLink } from '../shares/unlock-gate.js';
 import { makeLimiterKey } from '../middleware/limiter-key.js';
+import { parseSingleRange, RangeError_, type ResolvedRange } from '../downloads/range.js';
 
 /** Phase 4 read/mutation scope: admins see everything, members only their own. */
 function principalOwnerOrNull(principal: Principal): string | null {
@@ -292,8 +293,8 @@ export function publicSharesRouter(deps: {
   tunnelRunning: () => boolean;
   /** Metadata for an authorized shared file (name/size/type only). */
   downloadFileInfo: (fileId: string) => { sizeBytes: number; mimeType: string | null; disposition: string } | null;
-  /** Stream a file's verified chunks; never returns provider URLs. */
-  streamSharedFile: (fileId: string, signal: AbortSignal) => AsyncGenerator<Buffer>;
+  /** Stream a file's verified chunks (full or single byte range); never returns provider URLs. */
+  streamSharedFile: (fileId: string, signal: AbortSignal, range?: ResolvedRange | null) => AsyncGenerator<Buffer>;
 }): Router {
   const router = Router();
 
@@ -374,28 +375,55 @@ export function publicSharesRouter(deps: {
    */
   router.get('/s/d/:sessionToken', downloadLimiter, async (req: Request, res: Response) => {
     res.set('Cache-Control', 'private, no-store');
+    let knownSize: number | undefined;
     try {
       const auth = deps.shares.authorizeSession(String(req.params['sessionToken']));
       const file = deps.downloadFileInfo(auth.fileId);
       if (!file) throw new ShareError('file_not_found', 404);
+      knownSize = file.sizeBytes;
+
+      const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined;
+      const range = rangeHeader ? parseSingleRange(rangeHeader, file.sizeBytes) : null;
+
+      const inline = req.query['inline'] === '1' || req.query['inline'] === 'true';
+      const disposition = inline ? file.disposition.replace(/^attachment;/i, 'inline;') : file.disposition;
+
       res.set('Content-Type', file.mimeType ?? 'application/octet-stream');
-      res.set('Content-Disposition', file.disposition);
+      res.set('Content-Disposition', disposition);
       res.set('X-Content-Type-Options', 'nosniff');
       res.set('Accept-Ranges', 'bytes');
-      res.set('Content-Length', String(file.sizeBytes));
+      if (range) {
+        res.status(206);
+        res.set('Content-Range', `bytes ${range.start}-${range.end}/${file.sizeBytes}`);
+        res.set('Content-Length', String(range.length));
+      } else {
+        res.status(200);
+        res.set('Content-Length', String(file.sizeBytes));
+      }
+
       const controller = new AbortController();
       req.on('close', () => {
         if (!res.writableEnded) controller.abort();
       });
-      for await (const chunk of deps.streamSharedFile(auth.fileId, controller.signal)) {
+      for await (const chunk of deps.streamSharedFile(auth.fileId, controller.signal, range)) {
         if (controller.signal.aborted) break;
         if (!res.write(chunk)) await new Promise<void>((resolve) => res.once('drain', () => resolve()));
       }
       if (!controller.signal.aborted) res.end();
       else res.destroy();
     } catch (err) {
-      if (!res.headersSent) shareError(res, err);
-      else res.destroy();
+      if (!res.headersSent) {
+        if (err instanceof RangeError_) {
+          if (err.kind === 'unsatisfiable' && knownSize !== undefined) {
+            res.set('Content-Range', `bytes */${knownSize}`);
+          }
+          res.status(err.status).json({ error: err.safeCode, code: err.safeCode });
+          return;
+        }
+        shareError(res, err);
+      } else {
+        res.destroy();
+      }
     }
   });
 

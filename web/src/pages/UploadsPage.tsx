@@ -1,107 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudUpload, FolderPlus, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { api, presignedPut } from '../api.js';
+import { confirmDestructive } from '../confirm.js';
 import { formatBytes, formatDateTime } from '../components/ui.js';
 import { useI18n } from '../i18n-context.js';
 import { useUiMode } from '../ui-mode-context.js';
-
-/**
- * Uploads (Step 4 / M9.e).
- *
- * Honesty rules enforced here:
- * - progress comes only from the server's durable job state, never from a
- *   locally incremented counter;
- * - capacity preflight and the estimated remote-object count are shown BEFORE
- *   the owner confirms, with a warning when smaller chunks would create a huge
- *   number of cloud objects;
- * - on resume the UI states plainly that bytes which were never uploaded have
- *   no earlier digest to compare against (a documented V1 limitation).
- *
- * All copy resolves through the app-wide i18n context; the server's safe error
- * codes map to localized remedies (t.errors.upload) with the raw code kept as
- * a diagnostic.
- */
-
-const CHUNK_SIZES = [8, 16, 32, 64] as const;
-const DEFAULT_CHUNK_MIB = 64;
-/**
- * Fallback global in-flight chunk requests. FE-05/ST-01: the real bound is the
- * admin's `upload.workerLimit` setting, served with every uploads list and
- * clamped client-side; this constant only covers a request that failed.
- */
-const DEFAULT_GLOBAL_WORKERS = 4;
-/** At most two chunks in flight per OAuth provider account (server-enforced: a third PUT answers 429 account_busy). */
-const MAX_PER_ACCOUNT_WORKERS = 2;
-/**
- * Roadmap Phase 2: business-tier chunks take the presigned direct path, where
- * the server's per-account window is 32 and the browser pool widens to 16 —
- * the server, not this page, remains the authority on both bounds.
- */
-const DIRECT_WORKER_POOL = 16;
-const MAX_PER_ACCOUNT_S3 = 32;
-const OBJECT_COUNT_WARN_THRESHOLD = 1000;
-/**
- * §9: transient chunk failures get bounded exponential backoff with jitter,
- * honouring the server's Retry-After. Permanent errors (auth, quota, size
- * mismatch) stop immediately — the safe code tells the owner what to fix.
- */
-const MAX_CHUNK_ATTEMPTS = 5;
-const TRANSIENT_UPLOAD_CODES = new Set(['provider_rate_limited', 'account_busy', 'provider_unavailable', 'upload_failed']);
-
-/**
- * Roadmap Phase 4 (§4.2): the multi-file / folder upload queue. Items wait in
- * line and are planned + uploaded ONE at a time — the durable engine, the
- * worker bounds and the honest plan preflight are unchanged; the queue only
- * sequences them. Folder uploads recreate the dropped structure in the
- * caller's own tree and send each file to its folder.
- */
-interface QueueItem {
-  id: string;
-  file: File;
-  parentId: string | null;
-  /** The dropped folder path shown to the user (data, never translated). */
-  path: string | null;
-  status: 'waiting' | 'active' | 'done' | 'failed';
-  message?: string;
-}
-
-/** The server's §7.1 detail for a refused plan. */
-interface CapacityDetail {
-  totalUsableBytes: number | null;
-  shortfallBytes: number;
-  accounts: Array<{ label: string; reasonCode: string | null; usableBytes: number | null }>;
-  suggestedChunkSizeMiB: number | null;
-}
-
-interface JobView {
-  jobId: string;
-  fileId: string | null;
-  originalName: string | null;
-  state: string;
-  chunksCompleted: number;
-  chunksTotal: number;
-  bytesCompleted: number;
-  sizeBytes: number;
-  retryCount: number;
-  safeErrorCode: string | null;
-  resumable: boolean;
-  cancellable: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface ChunkPlanEntry {
-  chunkIndex: number;
-  offsetBytes: number;
-  sizeBytes: number;
-}
-
-interface DashboardSummary {
-  accounts: Array<{ id: string; provider: string; displayLabel: string; status: string; quotaStatus: string }>;
-  activeJobs: number;
-  recentFiles: number;
-  totalFiles: number;
-}
+import {
+  CHUNK_SIZES,
+  DEFAULT_CHUNK_MIB,
+  DEFAULT_GLOBAL_WORKERS,
+  DIRECT_WORKER_POOL,
+  MAX_CHUNK_ATTEMPTS,
+  MAX_PER_ACCOUNT_S3,
+  MAX_PER_ACCOUNT_WORKERS,
+  OBJECT_COUNT_WARN_THRESHOLD,
+  TRANSIENT_UPLOAD_CODES,
+  filesFromDataTransfer,
+  sha256Hex,
+  type CapacityDetail,
+  type ChunkPlanEntry,
+  type DashboardSummary,
+  type JobView,
+  type QueueItem,
+} from '../features/uploads/upload-helpers.js';
 
 export function UploadsPage() {
   const { t, tf, plural } = useI18n();
@@ -580,7 +501,7 @@ export function UploadsPage() {
 
   async function cancel(): Promise<void> {
     if (!jobId) return;
-    if (!window.confirm(t.uploads.cancelConfirm)) return;
+    if (!(await confirmDestructive(t.uploads.cancelConfirm))) return;
     abortRef.current?.abort();
     setBusy(true);
     try {
@@ -1173,58 +1094,4 @@ export function UploadsPage() {
       </section>
     </>
   );
-}
-
-/** SHA-256 via the platform Web Crypto API (no dependency). */
-async function sha256Hex(data: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/**
- * Drag-drop walker (roadmap Phase 4): dropped FOLDERS come through as
- * filesystem entries; every file keeps its path so the queue can recreate
- * the structure. A plain file drop falls back to the flat file list.
- */
-async function filesFromDataTransfer(dt: DataTransfer): Promise<Array<{ file: File; relativePath: string | null }>> {
-  const picked: Array<{ file: File; relativePath: string | null }> = [];
-  const items = Array.from(dt.items ?? []);
-  const entries = items
-    .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
-    .filter((entry): entry is FileSystemEntry => entry !== null);
-  if (entries.length === 0) {
-    for (const file of Array.from(dt.files ?? [])) picked.push({ file, relativePath: null });
-    return picked;
-  }
-  const readAll = async (reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> => {
-    const all: FileSystemEntry[] = [];
-    for (;;) {
-      const batch = await new Promise<FileSystemEntry[]>((resolve, reject) => {
-        reader.readEntries((results) => resolve(results as FileSystemEntry[]), () => reject(new Error('read_failed')));
-      });
-      if (batch.length === 0) return all;
-      all.push(...batch);
-    }
-  };
-  const walk = async (entry: FileSystemEntry, path: string): Promise<void> => {
-    if (entry.isFile) {
-      const file = await new Promise<File | null>((resolve) => {
-        (entry as FileSystemFileEntry).file(resolve, () => resolve(null));
-      });
-      if (file) picked.push({ file, relativePath: path });
-      return;
-    }
-    // depth guard: a pathological tree cannot pin the page
-    if (path.split('/').length > 12) return;
-    const children = await readAll((entry as FileSystemDirectoryEntry).createReader());
-    for (const child of children) await walk(child, `${path}/${child.name}`);
-  };
-  for (const entry of entries) {
-    try {
-      await walk(entry, entry.name);
-    } catch {
-      // one unreadable entry must not sink the whole drop
-    }
-  }
-  return picked;
 }

@@ -116,11 +116,12 @@ export function etagForManifest(manifestHash: string | null): string {
   return `"cn-${manifestHash.slice(0, 32)}"`;
 }
 
-/** RFC 5987-safe attachment disposition; CR/LF are stripped from both names. */
+/** RFC 5987-safe disposition; CR/LF are stripped from both names. */
 export function contentDisposition(filename: string, dispositionType: "attachment" | "inline" = "attachment"): string {
+  const type = dispositionType === 'inline' ? 'inline' : 'attachment';
   const asciiSafe = filename.replace(/[\u0000-\u001f\u007f"\\]/g, '_') || 'download';
   const encoded = encodeURIComponent(filename.replace(/[\u0000-\u001f\u007f]/g, ''));
-  return `attachment; filename="${asciiSafe}"; filename*=UTF-8''${encoded}`;
+  return `${type}; filename="${asciiSafe}"; filename*=UTF-8''${encoded}`;
 }
 
 /** Content-Type fallback: an unknown or unsafe type becomes octet-stream. */

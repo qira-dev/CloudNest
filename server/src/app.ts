@@ -164,9 +164,11 @@ export function createApp(options: {
   // request data a client could forge.
   const tunnelActive = (): boolean => tunnel.status().enabled;
   app.use((req, _res, next) => {
-    if (tunnelActive() && !req.app.get('cloudnest trust proxy flipped')) {
-      req.app.set('cloudnest trust proxy flipped', true);
+    const active = tunnelActive();
+    if (active && req.app.get('trust proxy') !== 1) {
       req.app.set('trust proxy', 1); // the first hop (cloudflared) is loopback
+    } else if (!active && req.app.get('trust proxy') === 1) {
+      req.app.set('trust proxy', false);
     }
     next();
   });
@@ -184,9 +186,10 @@ export function createApp(options: {
         httpOnly: true,
         sameSite: 'lax',
         path: '/',
-        // BE-01: loopback-only local mode stays non-Secure; a live tunnel
-        // means the app is reached over HTTPS, so the cookie must be Secure.
-        secure: tunnelActive(),
+        // BE-01: 'auto' sets Secure dynamically whenever the request arrives
+        // over HTTPS (e.g. via the live Cloudflare tunnel with trust proxy = 1)
+        // while keeping plain loopback HTTP working when local-only.
+        secure: 'auto',
         maxAge: 12 * 60 * 60 * 1000, // 12-hour idle timeout, rolling
       },
     }),
@@ -251,8 +254,11 @@ export function createApp(options: {
   //    `/api/health` is one of the explicitly allow-listed public routes: the
   //    built-in UI polls it for the sidebar's local-server status, and it
   //    exposes nothing beyond the version string.
-  app.use(healthRouter(options.appVersion));
-  app.use(setupRouter(queries, csrf, () => options.db));
+  app.use(healthRouter(options.appVersion, () => {
+    options.db.prepare('SELECT 1').get();
+    return true;
+  }));
+  app.use(setupRouter(queries, csrf, () => options.db, tunnelActive));
   // Roadmap Phase 3: user management. The service is shared with the auth
   // router (token claims) and its own admin router below.
   const users = new UserService(options.db);
@@ -261,8 +267,8 @@ export function createApp(options: {
 
   // 4b. provider + account management (admin session + CSRF; OAuth callback
   //     is GET and is protected by one-time session-bound state instead)
-  app.use(providersRouter({ db: options.db, queries, csrf, store: credentialsStore, accounts: accountService, appBaseUrl: options.appBaseUrl }));
-  app.use(providerAccountsRouter({ queries, csrf, store: credentialsStore, accounts: accountService, appBaseUrl: options.appBaseUrl }));
+  app.use(providersRouter({ db: options.db, queries, csrf, store: credentialsStore, accounts: accountService, appBaseUrl: options.appBaseUrl, tunnelRunning: tunnelActive }));
+  app.use(providerAccountsRouter({ queries, csrf, store: credentialsStore, accounts: accountService, appBaseUrl: options.appBaseUrl, tunnelRunning: tunnelActive }));
   app.set('providerAccounts', accountService);
   app.set('credentialsStore', credentialsStore);
 
@@ -302,10 +308,10 @@ export function createApp(options: {
           disposition: contentDisposition(file.original_name),
         };
       },
-      streamSharedFile: (fileId: string, signal: AbortSignal) => {
+      streamSharedFile: (fileId: string, signal: AbortSignal, range) => {
         // one prepared download per request; the shared path reuses the same
-        // verified-chunk streaming code as an admin download
-        const prepared = downloads.prepare(fileId, null, true);
+        // verified-chunk streaming + byte-range code as an admin download
+        const prepared = downloads.prepare(fileId, range ?? null, true);
         return downloads.stream(prepared, signal);
       },
     }),
@@ -373,11 +379,12 @@ export function createApp(options: {
     port: options.port, appBaseUrl: options.appBaseUrl, tunnelStatus: () => tunnel.status(),
   }));
   app.use(maintenanceRouter({
-    queries, csrf, maintenance, diagnostics, tunnel, dbPath: options.dbPath, counts,
+    queries, csrf, maintenance, diagnostics, tunnel, dbPath: options.dbPath, counts, tunnelRunning: tunnelActive,
   }));
   app.set('settings', settings);
   app.set('tunnel', tunnel);
   app.set('capabilityMatrix', capabilityMatrix);
+  app.set('autoBackup', () => maintenance.autoBackup(options.dbPath, counts()));
 
   // 5. authenticated admin API.
   //    The router is mounted under the /api/admin prefix ONLY. Mounting it at

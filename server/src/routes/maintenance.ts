@@ -8,6 +8,7 @@ import { TunnelError } from '../tunnel/tunnel-service.js';
 import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
 import { requireAdmin } from '../middleware/require-admin.js';
+import { makeLimiterKey } from '../middleware/limiter-key.js';
 
 /**
  * Maintenance, diagnostics and tunnel routes (M12.b/c/d).
@@ -23,11 +24,13 @@ export function maintenanceRouter(deps: {
   tunnel: TunnelService;
   dbPath: string;
   counts: () => Record<string, number>;
+  tunnelRunning?: () => boolean;
 }): Router {
   const router = Router();
   const adminOnly = requireAdmin(deps.queries);
   const heavyLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false,
+    keyGenerator: makeLimiterKey(deps.tunnelRunning ?? (() => false)),
     message: { error: 'too_many_requests' },
   });
 

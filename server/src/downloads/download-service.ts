@@ -6,6 +6,8 @@ import { MemoryBudget, globalDownloadBudget } from './memory-budget.js';
 import { chunksForRange, type ResolvedRange, type ChunkSlice } from './range.js';
 import { SETTINGS_DEFAULTS, WORKER_LIMITS, type SettingsService } from '../settings/settings-service.js';
 import { getAdapter } from '../providers/registry.js';
+import { loadValidAccountBundle } from '../providers/auth-refresh.js';
+import { CHUNK_ENCRYPTION_ALG, CHUNK_ENVELOPE_OVERHEAD, decryptChunkEnvelope } from '../uploads/chunk-crypto.js';
 import { ProviderError } from '../providers/types.js';
 import type { CredentialsStore } from '../providers/credentials-store.js';
 import { recordProviderCall, recordProviderBytes } from '../metrics/provider-metrics.js';
@@ -296,12 +298,16 @@ export class DownloadService {
     if (!account) throw new DownloadError('provider_needs_reauth', 409);
     const adapter = getAdapter(account.provider);
     if (!adapter?.downloadObjectStream) throw new DownloadError('provider_unavailable', 502);
-    const bundle = this.loadBundle(account.id);
-    const appConfig = account.provider === 'mega' || account.provider === 'pcloud'
-      ? undefined
-      : this.store.getConfig(account.provider)?.config ?? undefined;
+    const valid = await loadValidAccountBundle(this.db, this.store, account.id);
+    if (!valid) throw new DownloadError('provider_needs_reauth', 409);
+    const { bundle, appConfig } = valid;
     const remoteId = placement.remote_object_id;
     if (!remoteId) throw new DownloadError('chunk_missing', 409);
+
+    const isEncrypted = chunk.encryption_alg === CHUNK_ENCRYPTION_ALG;
+    const expectedRemoteBytes = isEncrypted
+      ? slice.chunkSizeBytes + CHUNK_ENVELOPE_OVERHEAD
+      : slice.chunkSizeBytes;
 
     let payload: Buffer;
     try {
@@ -315,12 +321,24 @@ export class DownloadService {
         if (signal?.aborted) throw new DownloadError('download_cancelled', 499);
         const buf = Buffer.isBuffer(piece) ? piece : Buffer.from(piece as unknown as Uint8Array);
         received += buf.length;
-        if (received > slice.chunkSizeBytes) {
+        if (received > expectedRemoteBytes) {
           throw new DownloadError('chunk_hash_mismatch', 502);
         }
         parts.push(buf);
       }
-      payload = Buffer.concat(parts);
+      const rawPayload = Buffer.concat(parts);
+      if (rawPayload.length !== expectedRemoteBytes) {
+        throw new DownloadError('chunk_hash_mismatch', 502);
+      }
+      if (isEncrypted) {
+        try {
+          payload = decryptChunkEnvelope(this.store.getKey().key, chunk.file_id, chunk.chunk_index, rawPayload);
+        } catch {
+          throw new DownloadError('chunk_hash_mismatch', 502);
+        }
+      } else {
+        payload = rawPayload;
+      }
       if (payload.length !== slice.chunkSizeBytes) {
         throw new DownloadError('chunk_hash_mismatch', 502);
       }

@@ -229,9 +229,19 @@ export function authRouter(
           });
         });
       } catch (err) {
-        if (err instanceof UserError && err.safeCode === 'wrong_current_password') {
-          queries.recordAudit('password_change', false, 'wrong_current_password');
-          res.status(401).json({ error: 'Current password is incorrect.' });
+        if (err instanceof UserError) {
+          if (err.safeCode === 'wrong_current_password') {
+            queries.recordAudit('password_change', false, 'wrong_current_password');
+            res.status(401).json({ error: 'Current password is incorrect.' });
+            return;
+          }
+          if (err.safeCode === 'password_policy') {
+            queries.recordAudit('password_change', false, 'password_policy');
+            const policy = validatePasswordPolicy(newPassword);
+            res.status(400).json({ error: policy.ok ? 'Invalid password.' : policy.reason });
+            return;
+          }
+          res.status(err.httpStatus).json({ error: err.safeCode, code: err.safeCode });
           return;
         }
         throw err;

@@ -1,0 +1,65 @@
+/* ============================================================================
+   CloudNest design system — implements FRONTEND_DESIGN.md
+   Tokens first; every component below reads only tokens, never raw colours.
+   ========================================================================== */
+
+/* --- 5.1 Light theme (default) — values from the reference spec §3.1 ----- */
+:root {
+  --cn-page: #F7F8FA;
+  --cn-surface: #FFFFFF;
+  --cn-surface-muted: #F1F5F9;
+  --cn-row-hover: #F7F9FB;
+  --cn-text: #172B4D;
+  --cn-text-muted: #667085;
+  --cn-border: #E2E8F0;
+  --cn-primary: #2563EB;
+  --cn-primary-hover: #1D4ED8;
+  --cn-primary-on: #FFFFFF;
+  --cn-primary-soft: #EFF6FF;
+  --cn-focus: #3B82F6;
+  --cn-success-text: #166534;
+  --cn-success-bg: #DCFCE7;
+  --cn-success-fill: #10B981;
+  --cn-success-on: #064E3B;
+  --cn-warning-text: #92400E;
+  --cn-warning-bg: #FEF3C7;
+  --cn-warning-fill: #F59E0B;
+  --cn-danger: #B91C1C;
+  --cn-danger-bg: #FEE2E2;
+  --cn-danger-fill: #EF4444;
+  --cn-danger-on: #FFFFFF;
+  --cn-info-bg: #DBEAFE;
+  --cn-overlay: rgba(16, 24, 40, 0.45);
+  --cn-shadow-dialog: 0 20px 44px rgba(16, 24, 40, 0.18);
+  color-scheme: light;
+}
+
+/* --- 5.2 Dark theme: a token remap, never an inversion -------------------- */
+[data-theme='dark'] {
+  --cn-page: #0B1220;
+  --cn-surface: #111B2E;
+  --cn-surface-muted: #17243A;
+  --cn-row-hover: #17243A;
+  --cn-text: #E6EDF7;
+  --cn-text-muted: #A5B4C7;
+  --cn-border: #26354D;
+  --cn-primary: #6EA8FE;
+  --cn-primary-hover: #8AB8FF;
+  --cn-primary-on: #0B1220;
+  --cn-primary-soft: #172D4F;
+  --cn-focus: #8AB8FF;
+  --cn-success-text: #6EE7B7;
+  --cn-success-bg: #12372F;
+  --cn-success-fill: #34D399;
+  --cn-warning-text: #FCD34D;
+  --cn-warning-bg: #3A2C12;
+  --cn-warning-fill: #FBBF24;
+  --cn-danger: #F87171;
+  --cn-danger-bg: #3B1D28;
+  --cn-danger-fill: #F87171;
+  --cn-danger-on: #111B2E;
+  --cn-info-bg: #172D4F;
+  --cn-overlay: rgba(3, 7, 18, 0.6);
+  --cn-shadow-dialog: 0 20px 44px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}

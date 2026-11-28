@@ -1,0 +1,642 @@
+/* --- Cards, headings, page scaffolding ----------------------------------- */
+/* Typography per the reference pack (image 03 labels): H1 32/40 bold,
+   section titles 18/28 semibold, card titles 20/28 semibold. */
+.page-title { margin: 0 0 6px; font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -0.02em; }
+
+.card {
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+
+.card h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0 0 10px; }
+.card h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 18px 0 8px; }
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.muted { color: var(--cn-text-muted); }
+.small { font-size: 13px; }
+.ellipsis { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.plain-list { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.plain-list li { margin-bottom: 4px; }
+
+/* --- 6. Buttons ----------------------------------------------------------- */
+
+/* Dashboard storage-tier filter (owner request): a small segmented group in
+   the page head. Element-qualified selectors keep it order-independent. */
+.page-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.mode-filter {
+  display: inline-flex;
+  gap: 4px;
+}
+button.mode-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--cn-border);
+  background: var(--cn-surface);
+  color: var(--cn-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+button.mode-filter-btn:hover {
+  background: var(--cn-surface-muted);
+}
+button.mode-filter-btn[aria-pressed="true"] {
+  background: var(--cn-primary);
+  border-color: var(--cn-primary);
+  color: var(--cn-primary-on);
+}
+
+.btn-primary, .btn-secondary, .btn-danger, .btn-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.btn-primary {
+  background: var(--cn-primary);
+  color: var(--cn-primary-on);
+  border-color: var(--cn-primary);
+}
+
+.btn-primary:hover:not(:disabled) { background: var(--cn-primary-hover); border-color: var(--cn-primary-hover); }
+
+.btn-secondary {
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  border-color: var(--cn-border);
+}
+
+.btn-secondary:hover:not(:disabled) { background: var(--cn-surface-muted); }
+
+/* Danger by default is the quiet red-outline form; a final destructive confirm
+   uses .btn-danger-solid. */
+.btn-danger {
+  background: transparent;
+  color: var(--cn-danger);
+  border-color: var(--cn-danger);
+}
+
+.btn-danger:hover:not(:disabled) { background: var(--cn-danger-bg); }
+
+.btn-danger-solid {
+  background: var(--cn-danger);
+  color: var(--cn-danger-on);
+  border-color: var(--cn-danger);
+}
+
+.btn-inline {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.btn-primary:disabled, .btn-secondary:disabled, .btn-inline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A disabled destructive action must read as clearly unavailable — the old
+   50%-opacity red kept the danger colour and looked enabled at a glance.
+   Disabled danger falls back to the muted outline instead. */
+.btn-danger:disabled, .btn-danger-solid:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--cn-text-muted);
+  background: var(--cn-surface-muted);
+  border-color: var(--cn-border);
+}
+
+/* Compact actions inside table rows and dense toolbars. Wrapping is allowed:
+   when a table cell is narrow the buttons stack instead of being clipped by
+   the viewport (the previous nowrap exception pushed the Cloud Accounts
+   actions column past the page edge at laptop widths). */
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+/* A <td> carrying .actions must keep its table-cell display: the flex box
+   drops the cell out of the column grid (the 26px Actions column that clipped
+   the Resume button). Its children flow inline with the same 8px rhythm. */
+td.actions { display: table-cell; }
+td.actions > * + * { margin-left: 8px; }
+/* Row action menu: the trigger is a compact "⋯" button; the panel is rendered
+   through a portal with fixed coordinates (see ui.tsx), so no overflow or
+   scroll container can clip it. It floats above the transfer dock (z-index 60)
+   so its items stay clickable in the dock's corner. */
+.row-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+.accounts-table .actions .row-menu-trigger { height: 34px; padding: 0; }
+.row-menu-items {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 176px;
+  padding: 6px;
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  background: var(--cn-surface);
+  box-shadow: 0 10px 18px rgb(16 24 40 / 10%);
+}
+.row-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.row-menu-item:hover:not(:disabled) { background: var(--cn-surface-muted); }
+.row-menu-item:disabled { opacity: 0.5; cursor: not-allowed; }
+.row-menu-item-danger { color: var(--cn-danger); }
+.row-menu-item-danger:hover:not(:disabled) { background: var(--cn-danger-bg); }
+.accounts-table .actions .btn-primary,
+.accounts-table .actions .btn-secondary,
+.accounts-table .actions .btn-danger {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.btn-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  border: 1px solid var(--cn-border);
+  background: var(--cn-surface);
+  color: var(--cn-text-muted);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.btn-logout:hover { background: var(--cn-surface-muted); color: var(--cn-text); }
+
+.sidebar-footer .btn-logout:first-of-type { margin-left: auto; }
+
+/* --- 6. Inputs, selects, forms ------------------------------------------- */
+.upload-form, .password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 460px;
+}
+
+.upload-form label, .password-form label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cn-text);
+  margin-top: 8px;
+}
+
+.upload-form input, .upload-form select, .password-form input,
+input[type='text'], input[type='number'], input[type='password'], input[type='search'],
+input[type='datetime-local'], select, textarea {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--cn-border);
+  border-radius: 8px;
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  font: inherit;
+  font-size: 14px;
+  width: 100%;
+}
+
+input:disabled, select:disabled, textarea:disabled {
+  background: var(--cn-surface-muted);
+  color: var(--cn-text-muted);
+  cursor: not-allowed;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  margin-top: 12px;
+  cursor: pointer;
+}
+
+.checkbox-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--cn-primary);
+  flex-shrink: 0;
+}
+
+.form-error { color: var(--cn-danger); font-size: 13px; margin: 4px 0 0; }
+.form-ok { color: var(--cn-success-text); font-size: 13px; margin: 4px 0 0; }
+.password-form-hint { color: var(--cn-text-muted); font-size: 13px; margin: 8px 0 0; }
+
+/* --- Cards for notices, errors, empty states ----------------------------- */
+.notice-card { border-color: var(--cn-success-text); }
+.notice-card p { color: var(--cn-success-text); margin: 0; }
+.error-card { border-color: var(--cn-danger); }
+.error-card p { color: var(--cn-danger); margin: 0; }
+
+.placeholder-card { text-align: center; padding: 40px 24px; }
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 36px 20px;
+  color: var(--cn-text-muted);
+}
+
+.empty-state .empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--cn-surface-muted);
+  color: var(--cn-text-muted);
+}
+
+.empty-state strong { color: var(--cn-text); font-size: 15px; }
+.empty-state .actions { justify-content: center; margin-top: 6px; }
+
+/* --- Tables -------------------------------------------------------------- */
+/* Real table layout: head and body columns share one grid, so column widths
+   (percent or min-width) are trustworthy and cells never silently clip their
+   content the way the old display:block self-scrolling table did. Tables that
+   can exceed the card width sit inside .table-scroll-container, which owns
+   the horizontal scrolling instead. */
+.accounts-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+
+.accounts-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cn-text-muted);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cn-border);
+  white-space: nowrap;
+}
+
+.accounts-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--cn-border);
+  vertical-align: middle;
+}
+
+.accounts-table tbody tr:last-child td { border-bottom: 0; }
+.accounts-table tbody tr { transition: background-color 120ms ease; }
+.accounts-table tbody tr:hover { background: var(--cn-row-hover); }
+
+.share-file-picker { margin: 8px 0; padding: 0; }
+.share-file-picker li { list-style: none; border-bottom: 1px solid var(--cn-border); }
+.share-file-picker li:last-child { border-bottom: 0; }
+.share-file-picker label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  min-width: 0;
+  cursor: pointer;
+}
+.share-file-picker label:has(input:disabled) { cursor: not-allowed; opacity: .72; }
+.share-file-picker label > input { flex: 0 0 auto; }
+.share-file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-file-picker label > .muted,
+.share-file-picker label > .state,
+.share-file-picker label > .tag { flex: 0 0 auto; white-space: nowrap; }
+
+.share-rules-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 14px;
+}
+.share-rule-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.share-rule-field label { font-size: 13px; font-weight: 500; }
+.share-created-url {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--cn-border);
+  border-radius: 10px;
+  background: var(--cn-surface-muted);
+  scroll-margin-block: 20px;
+}
+.share-created-url h3 { margin: 0 0 10px; font-size: 15px; }
+.share-created-url .copy-row { align-items: stretch; }
+.share-created-url .callback-uri { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.share-created-url .copy-row .btn-secondary { flex: 0 0 auto; }
+.share-created-url p { margin: 8px 0 0; }
+
+/* Selected rows (row checkboxes) read at a glance, as in the reference. */
+.accounts-table tbody tr:has(input[type='checkbox']:checked) { background: var(--cn-primary-soft); }
+
+/* --- State pills, tags, badges — reference pills carry a leading dot ------ */
+.state, .tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.state::before, .tag::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.state-ok { background: var(--cn-success-bg); color: var(--cn-success-text); }
+.state-warn, .tag-warn { background: var(--cn-warning-bg); color: var(--cn-warning-text); }
+.state-bad { background: var(--cn-danger-bg); color: var(--cn-danger); }
+.state-muted { background: var(--cn-surface-muted); color: var(--cn-text-muted); }
+.tag { background: var(--cn-info-bg); color: var(--cn-primary); }
+
+/* Pills that already embed their own dot marker must not double it. */
+.state-dotless::before { display: none; }
+
+.setup-state { display: inline-flex; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.setup-ok { background: var(--cn-success-bg); color: var(--cn-success-text); }
+.setup-warn { background: var(--cn-warning-bg); color: var(--cn-warning-text); }
+.setup-bad { background: var(--cn-danger-bg); color: var(--cn-danger); }
+.setup-muted { background: var(--cn-surface-muted); color: var(--cn-text-muted); }
+
+/* --- Progress ------------------------------------------------------------ */
+.progress-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--cn-surface-muted);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cn-primary);
+  transition: width 160ms ease;
+}
+
+/* Reference provider cards use green usage bars. */
+.progress-success { background: var(--cn-success-fill); }
+
+/* --- Tabs (Settings) ----------------------------------------------------- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--cn-surface-muted);
+  border-radius: 10px;
+  margin-bottom: 16px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  margin-top: 16px;
+}
+.settings-nav { min-width: 0; }
+.project-links { margin-top: 12px; }
+.project-links a.btn-secondary { text-decoration: none; }
+
+/* --- UI mode chooser + sidebar switch (personal vs business surfaces) ----- */
+.mode-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--cn-surface-muted);
+}
+.mode-panel {
+  width: 100%;
+  max-width: 560px;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 16px;
+  padding: 32px;
+  text-align: center;
+}
+.mode-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--cn-primary);
+  color: var(--cn-primary-on);
+  margin-bottom: 12px;
+}
+.mode-title { font-size: 22px; margin: 0 0 6px; }
+.mode-desc { color: var(--cn-text-muted); font-size: 14px; margin: 0 0 20px; }
+.mode-cards { display: flex; gap: 12px; }
+.mode-card {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 16px;
+  border: 1px solid var(--cn-border);
+  border-radius: 12px;
+  background: var(--cn-surface);
+  color: var(--cn-text);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.mode-card:hover { border-color: var(--cn-primary); background: var(--cn-primary-soft); }
+.mode-card svg { color: var(--cn-primary); }
+.mode-card small { color: var(--cn-text-muted); font-size: 13px; line-height: 1.45; }
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--cn-border);
+  border-radius: 999px;
+  background: var(--cn-surface);
+}
+.mode-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cn-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mode-seg.active { background: var(--cn-primary); color: var(--cn-primary-on); }
+@media (max-width: 767px) {
+  .mode-cards { flex-direction: column; }
+}
+.settings-tabs {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  gap: 2px;
+  padding: 6px;
+  margin: 0;
+}
+.settings-tab {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+}
+.settings-content { min-width: 0; }
+.settings-mobile-select { display: none; }
+
+.table-scroll-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+/* Percent-based column plans hold only under the fixed layout algorithm;
+   tables without a column-width plan keep the auto layout and size by
+   content. */
+.uploads-jobs-table, .download-available-table, .download-transfers-table {
+  table-layout: fixed;
+}
+.uploads-jobs-table { min-width: 900px; }
+.uploads-jobs-table th:nth-child(1), .uploads-jobs-table td:nth-child(1) { width: 29%; }
+.uploads-jobs-table th:nth-child(2), .uploads-jobs-table td:nth-child(2) { width: 11%; }
+.uploads-jobs-table th:nth-child(3), .uploads-jobs-table td:nth-child(3) { width: 13%; }
+.uploads-jobs-table th:nth-child(4), .uploads-jobs-table td:nth-child(4) { width: 13%; }
+.uploads-jobs-table th:nth-child(5), .uploads-jobs-table td:nth-child(5) { width: 19%; }
+.uploads-jobs-table th:nth-child(6), .uploads-jobs-table td:nth-child(6) { width: 15%; }
+.uploads-jobs-table td { overflow: hidden; }
+.uploads-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-job-actions { flex-wrap: nowrap; }
+.upload-job-actions .btn-secondary { white-space: nowrap; }
+.download-available-table { min-width: 560px; }
+.download-available-table .download-size-col { width: 120px; }
+.download-available-table .download-action-col { width: 150px; }
+.download-transfers-table { min-width: 880px; }
+.download-transfers-table .transfer-name-col { width: 25%; }
+.download-transfers-table .transfer-progress-col { width: 25%; }
+.download-transfers-table .transfer-state-col { width: 17%; }
+.download-transfers-table .transfer-updated-col { width: 18%; }
+.download-transfers-table .transfer-actions-col { width: 15%; }
+.download-file-name-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download-file-name,
+.download-range-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.download-progress-cell { min-width: 0; }
+
+.upload-composer .upload-form { max-width: 640px; }
+.upload-composer .dropzone { max-width: none; }
+.upload-composer .dropzone-hint { max-width: 100%; overflow-wrap: anywhere; }
+.upload-chunk-note { margin: 1px 0 0; }
+.upload-progress-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.upload-progress-summary strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+
+.settings-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; }
+.settings-heading .page-title { margin-bottom: 0; }
+.settings-save-status { min-height: 20px; }
+
+.tab {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cn-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab:hover { color: var(--cn-text); }
+
+.tab.active {
+  background: var(--cn-surface);
+  border-color: var(--cn-border);
+  color: var(--cn-text);
+  font-weight: 600;
+}

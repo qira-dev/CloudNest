@@ -3,7 +3,7 @@ import { api, type ProviderInfo, type AccountInfo } from '../api.js';
 import { confirmDestructive } from '../confirm.js';
 import { Dialog, RowMenu, RowMenuItem, formatBytes, formatDateTime } from '../components/ui.js';
 import { ProviderLogo } from '../components/ProviderLogo.js';
-import { ProviderSetupCard } from '../components/ProviderSetupCard.js';
+import { ConnectStorageDrawer } from '../components/ConnectStorageDrawer.js';
 import { useI18n } from '../i18n-context.js';
 import { useUiMode } from '../ui-mode-context.js';
 import { providerTier } from '../ui-mode.js';
@@ -58,50 +58,17 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [megaOpen, setMegaOpen] = useState(false);
-  const [megaEmail, setMegaEmail] = useState('');
-  const [megaPassword, setMegaPassword] = useState('');
-  // wizard §2: MEGA's one-time TOTP code (never durable — re-login asks again)
-  const [mega2fa, setMega2fa] = useState('');
-  const [mega2faRevealed, setMega2faRevealed] = useState(false);
-  // Roadmap Phase 1: two tiers, one engine — the list is filtered by the
-  // selected tier tab, and S3-compatible buckets connect through the form below.
-  // UI mode (personal vs business) decides which tier tab exists at all; the
-  // tab follows the mode whenever the sidebar switch changes it.
   const { uiMode } = useUiMode();
   const [tierTab, setTierTab] = useState<'personal' | 'business'>(uiMode ?? 'personal');
   useEffect(() => {
     if (uiMode) setTierTab(uiMode);
   }, [uiMode]);
-  const [s3Open, setS3Open] = useState(false);
-  const [s3Endpoint, setS3Endpoint] = useState('');
-  const [s3Region, setS3Region] = useState('');
-  const [s3AccessKey, setS3AccessKey] = useState('');
-  const [s3Secret, setS3Secret] = useState('');
-  const [s3Bucket, setS3Bucket] = useState('');
-  const [s3Prefix, setS3Prefix] = useState('');
-  const [s3Cap, setS3Cap] = useState('');
-  // wizard §3: the owner's name for this S3-compatible provider (Wasabi, …)
-  const [s3ProviderName, setS3ProviderName] = useState('');
-  // The connect picker stays open across navigation so a user who followed the
-  // explicit "Configure Provider" jump into Settings returns to their context.
   const [pickerOpen, setPickerOpen] = useState(() => {
     try { return sessionStorage.getItem('cloudnest.connectPickerOpen') === '1'; } catch { return false; }
   });
-  // Set when an OAuth start fails because this instance lacks the provider's
-  // application configuration; rendered as the explanatory dialog below.
-  // Set when the user returned from Provider Setup having deliberately chosen
-  // "Continue connecting {provider}": we then resume that provider's connect.
   const [continueProvider, setContinueProvider] = useState<string | null>(null);
-  // §6.2 shared-quota pool editor: the account whose provider pool is being
-  // grouped, plus the currently selected member set (always includes it).
   const [scopeTarget, setScopeTarget] = useState<AccountInfo | null>(null);
   const [scopeSelection, setScopeSelection] = useState<string[]>([]);
-  // wizard §1 (one-time credential step): an OAuth Connect that found the
-  // instance's app credentials missing opens the setup form INLINE — no
-  // bouncing to Settings; once saved the config exists for life.
-  const [wizardSetup, setWizardSetup] = useState<ProviderInfo | null>(null);
-  // wizard §4 (one surface): per-account Edit-Replace-credentials dialog.
   const [editTarget, setEditTarget] = useState<AccountInfo | null>(null);
   const [editEndpoint, setEditEndpoint] = useState('');
   const [editRegion, setEditRegion] = useState('');
@@ -236,57 +203,10 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
     void reload();
   }, [reload]);
 
-  async function connect(p: ProviderInfo) {
+  async function connect(_p: ProviderInfo) {
     setError(null);
     setNotice(null);
-    if (p.id === 'mega') {
-      // MEGA uses its own credentials form here — never pretend it is OAuth.
-      setMegaOpen(true);
-      return;
-    }
-    if (p.id === 's3') {
-      // Business tier: S3-compatible buckets connect through the keys form.
-      setS3Open(true);
-      return;
-    }
-    // session-26 F9: open the provider's consent page in a NEW tab — opened
-    // synchronously inside the click so popup blockers allow it, then pointed
-    // at the real authorization URL once the server answers. This page never
-    // navigates away; it polls and reports the outcome.
-    const authWindow = window.open('', '_blank');
-    if (!authWindow) {
-      setError(t.accounts.popupBlocked);
-      return;
-    }
-    authWindow.opener = null;
-    const res = await api.oauthStart(p.id);
-    if (res.status === 200) {
-      const url = (res.data as { authorizationUrl: string }).authorizationUrl;
-      // the setup round-trip is complete; no stale hand-off should linger
-      writeHandoff(PENDING_KEY, null);
-      authWindow.location.replace(url);
-      setOauthWait({
-        providerId: p.id,
-        providerName: p.displayName,
-        accountId: null,
-        baseline: accounts.filter((a) => a.provider === p.id).length,
-        deadline: Date.now() + 5 * 60_000,
-      });
-      return;
-    }
-    // the tab is useless without an authorization URL — close it and handle
-    // the failure honestly right here
-    authWindow.close();
-    const data = res.data as { error?: string; code?: string };
-    if (data.code === 'provider_not_configured') {
-      // wizard §1 (rclone-style): the FIRST-EVER connect opens the one-time
-      // credential step right here — exact Redirect URI with a copy button,
-      // console links, the known pitfalls. Once saved, it exists for life and
-      // this step never shows again; Connect stays one click.
-      setWizardSetup(p);
-      return;
-    }
-    setError(data.error ?? t.accounts.startFailed);
+    setPickerOpen(true);
   }
 
   async function withBusy(id: string, fn: () => Promise<void>) {
@@ -410,9 +330,8 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
 
   /** wizard §4: OAuth accounts edit their APP config (browser-granted tokens
    * are never hand-typed); S3/MEGA get the credential dialog instead. */
-  function openWizardSetup(account: AccountInfo) {
-    const p = providers.find((x) => x.id === account.provider);
-    if (p) setWizardSetup(p);
+  function openWizardSetup(_account: AccountInfo) {
+    setPickerOpen(true);
   }
 
   function openEditDialog(account: AccountInfo) {
@@ -514,77 +433,6 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
     });
   }
 
-  async function submitMega(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    // session-26 F16: branded inline validation — the browser's native
-    // "Please fill out this field." bubble was off-tone with every other
-    // surface in the app.
-    if (megaEmail.trim() === '' || megaPassword === '') {
-      setError(t.accounts.mega.missingFields);
-      return;
-    }
-    const res = await api.megaConnect(megaEmail, megaPassword, mega2fa.trim() || undefined);
-    setMegaPassword('');
-    if (res.status === 201) {
-      setMegaOpen(false);
-      setMegaEmail('');
-      setMega2fa('');
-      setMega2faRevealed(false);
-      setNotice(t.accounts.mega.connected);
-      await reload();
-    } else {
-      const data = res.data as { error?: string; code?: string };
-      if (data.code === 'two_factor_required') {
-        // wizard §2: reveal the TOTP field with the honest one-time note
-        setMega2faRevealed(true);
-        setError(t.accounts.mega.twoFactorRequired);
-        return;
-      }
-      setError(data.code === 'invalid_credentials' ? t.accounts.mega.badCredentials : data.error ?? t.accounts.mega.failed);
-    }
-  }
-
-  async function submitS3(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    // session-26 F16: same branded validation as the MEGA form.
-    if (s3Endpoint.trim() === '' || s3AccessKey.trim() === '' || s3Secret === '' || s3Bucket.trim() === '') {
-      setError(t.accounts.s3.missingFields);
-      return;
-    }
-    const capBytes = s3Cap.trim() ? Number(s3Cap.trim()) : null;
-    const res = await api.connectS3({
-      endpoint: s3Endpoint.trim(),
-      region: s3Region.trim() || 'auto',
-      accessKeyId: s3AccessKey.trim(),
-      secretAccessKey: s3Secret,
-      bucket: s3Bucket.trim(),
-      prefix: s3Prefix.trim() || 'cloudnest',
-      capacityCapBytes: capBytes !== null && Number.isInteger(capBytes) && capBytes > 0 ? capBytes : null,
-      providerName: s3ProviderName.trim() || null,
-    });
-    setS3Secret('');
-    if (res.status === 201) {
-      setS3Open(false);
-      setS3Endpoint(''); setS3Region(''); setS3AccessKey(''); setS3Bucket(''); setS3Prefix(''); setS3Cap(''); setS3ProviderName('');
-      setTierTab('business');
-      setNotice(t.accounts.s3.connected);
-      await reload();
-    } else {
-      const data = res.data as { error?: string; code?: string };
-      setError(data.code === 'invalid_credentials' ? t.accounts.s3.failed : data.error ?? t.accounts.s3.failed);
-    }
-  }
-
-  const setupSummary = (provider: ProviderInfo): { text: string; tone: string } => {
-    if (!provider.requiresAppConfig) return { text: t.accounts.setupStatus.experimental, tone: 'warn' };
-    if (provider.verificationStatus === 'verified') return { text: t.accounts.setupStatus.verified, tone: 'ok' };
-    if (provider.verificationStatus === 'saved') return { text: t.accounts.setupStatus.saved, tone: 'warn' };
-    if (provider.verificationStatus === 'needs_correction') return { text: t.accounts.setupStatus.needsCorrection, tone: 'bad' };
-    return { text: t.accounts.setupStatus.notSet, tone: 'muted' };
-  };
-
   const accountStatus = (a: AccountInfo): { text: string; tone: string } => {
     if (a.status === 'connected') return { text: t.states.account.connected, tone: 'ok' };
     if (a.status === 'needs_reauth') return { text: t.states.account.needs_reauth, tone: 'warn' };
@@ -622,67 +470,26 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
       )}
 
       {pickerOpen && (
-        <section className="card">
-          <h2>{t.accounts.picker.title}</h2>
-          <div className="provider-grid">
-            {providers.filter((p) => providerTier(p.id) === uiMode).map((p) => {
-              const s = setupSummary(p);
-              return (
-                <div key={p.id} className="provider-card">
-                  <div className="provider-card-head">
-                    <span className="provider-id">
-                      <ProviderLogo provider={p.id} size={24} />
-                      <strong>{p.displayName}</strong>
-                    </span>
-                    {p.experimental && <span className="tag tag-warn">{t.accounts.picker.experimental}</span>}
-                  </div>
-                  <p className={`setup-state setup-${s.tone}`}>{tf(t.accounts.picker.setup, { status: s.text })}</p>
-                  {!p.requiresAppConfig && (
-                    <p className="muted small">{p.id === 's3' ? t.accounts.picker.s3Note : t.accounts.picker.megaNote}</p>
-                  )}
-                  {/* The real connection action always lives here. If the
-                      instance lacks the app configuration, Connect explains
-                      in place instead of rerouting to Settings. */}
-                  <button type="button" className="btn-primary btn-block" onClick={() => void connect(p)}>
-                    {tf(t.accounts.picker.connect, { provider: p.displayName })}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {wizardSetup && (
-        <Dialog
-          title={tf(t.accounts.setupNeeded.title, { provider: wizardSetup.displayName })}
-          description={tf(t.accounts.setupNeeded.desc, { provider: wizardSetup.displayName })}
-          onClose={() => setWizardSetup(null)}
-          footer={
-            <>
-              <button type="button" className="btn-secondary" onClick={() => setWizardSetup(null)}>
-                {t.accounts.setupNeeded.back}
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => {
-                  const p = wizardSetup;
-                  setWizardSetup(null);
-                  void connect(p);
-                }}
-              >
-                {tf(t.accounts.wizard.continueConnect, { provider: wizardSetup.displayName })}
-              </button>
-            </>
-          }
-        >
-          <p className="small muted">{t.accounts.setupNeeded.body}</p>
-          {/* wizard §1: the one-time credential form lives HERE — exact
-              Redirect URI (copy button), provider-console links, the known
-              Google/Dropbox pitfalls. Saved once, it exists for life. */}
-          <ProviderSetupCard onChanged={() => void reload()} />
-        </Dialog>
+        <ConnectStorageDrawer
+          providers={providers}
+          tier={uiMode ?? 'personal'}
+          onClose={() => setPickerOpen(false)}
+          onConnected={async (msg) => {
+            setNotice(msg);
+            setError(null);
+            await reload();
+          }}
+          onOAuthStarted={(p, authorizeUrl) => {
+            setError(null);
+            const baseline = accounts.length;
+            const win = window.open(authorizeUrl, '_blank', 'noopener,noreferrer');
+            if (win) {
+              setOauthWait({ providerId: p.id, providerName: p.displayName, accountId: null, baseline, deadline: Date.now() + 180_000 });
+            } else {
+              window.location.assign(authorizeUrl);
+            }
+          }}
+        />
       )}
 
       {editTarget && (
@@ -729,60 +536,6 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
             <p className="muted">{t.accounts.edit.oauthNote}</p>
           )}
         </Dialog>
-      )}
-
-      {megaOpen && (
-        <section className="card">
-          <h2>{t.accounts.mega.title} <span className="tag tag-warn">{t.accounts.mega.experimental}</span></h2>
-          <p className="muted">{t.accounts.mega.note}</p>
-          <form onSubmit={submitMega} noValidate className="password-form">
-            <label htmlFor="mega-email">{t.accounts.mega.email}</label>
-            <input id="mega-email" type="email" value={megaEmail} onChange={(e) => setMegaEmail(e.target.value)} required />
-            <label htmlFor="mega-password">{t.accounts.mega.password}</label>
-            <input id="mega-password" type="password" value={megaPassword} onChange={(e) => setMegaPassword(e.target.value)} required />
-            {/* wizard §2: the optional TOTP field stays visible — a 2FA account
-                can never connect without it, and hiding it would fail silently */}
-            <label htmlFor="mega-2fa">{t.accounts.mega.twoFactor}</label>
-            <input id="mega-2fa" type="text" inputMode="numeric" value={mega2fa} onChange={(e) => setMega2fa(e.target.value)} autoComplete="one-time-code" />
-            <p className="muted small">{mega2faRevealed ? t.accounts.mega.twoFactorRequired : t.accounts.mega.twoFactorNote}</p>
-            <button type="submit" className="btn-primary">{t.accounts.mega.submit}</button>
-            <button type="button" className="btn-secondary" onClick={() => { setMegaOpen(false); setMegaPassword(''); }}>
-              {t.dialog.cancel}
-            </button>
-          </form>
-        </section>
-      )}
-
-      {s3Open && (
-        <section className="card">
-          <h2>{t.accounts.s3.title}</h2>
-          <p className="muted">{t.accounts.s3.note}</p>
-          <form onSubmit={submitS3} noValidate className="password-form">
-            <label htmlFor="s3-endpoint">{t.accounts.s3.endpoint}</label>
-            <input id="s3-endpoint" type="url" placeholder="https://acc123.r2.cloudflarestorage.com" value={s3Endpoint} onChange={(e) => setS3Endpoint(e.target.value)} required />
-            <label htmlFor="s3-region">{t.accounts.s3.region}</label>
-            <input id="s3-region" type="text" placeholder="auto" value={s3Region} onChange={(e) => setS3Region(e.target.value)} />
-            <label htmlFor="s3-access-key">{t.accounts.s3.accessKey}</label>
-            <input id="s3-access-key" type="text" value={s3AccessKey} onChange={(e) => setS3AccessKey(e.target.value)} required autoComplete="off" />
-            <label htmlFor="s3-secret">{t.accounts.s3.secretKey}</label>
-            <input id="s3-secret" type="password" value={s3Secret} onChange={(e) => setS3Secret(e.target.value)} required autoComplete="new-password" />
-            <label htmlFor="s3-bucket">{t.accounts.s3.bucket}</label>
-            <input id="s3-bucket" type="text" value={s3Bucket} onChange={(e) => setS3Bucket(e.target.value)} required />
-            <label htmlFor="s3-prefix">{t.accounts.s3.prefix}</label>
-            <input id="s3-prefix" type="text" placeholder="cloudnest" value={s3Prefix} onChange={(e) => setS3Prefix(e.target.value)} />
-            <label htmlFor="s3-provider-name">{t.accounts.s3.providerName}</label>
-            <input id="s3-provider-name" type="text" placeholder={t.accounts.s3.providerNamePlaceholder} value={s3ProviderName} onChange={(e) => setS3ProviderName(e.target.value)} />
-            <p className="muted small">{t.accounts.s3.providerNameHint}</p>
-            <label htmlFor="s3-cap">{t.accounts.s3.cap}</label>
-            <input id="s3-cap" type="number" min="1" step="1" inputMode="numeric" value={s3Cap} onChange={(e) => setS3Cap(e.target.value)} />
-            <p className="muted small">{t.accounts.s3.capHint}</p>
-            <p className="muted small">{t.accounts.s3.testNote}</p>
-            <button type="submit" className="btn-primary">{t.accounts.s3.submit}</button>
-            <button type="button" className="btn-secondary" onClick={() => { setS3Open(false); setS3Secret(''); }}>
-              {t.dialog.cancel}
-            </button>
-          </form>
-        </section>
       )}
 
       <section className="card">

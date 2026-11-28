@@ -36,10 +36,13 @@ export interface BackgroundSchedulerDeps {
   accounts?: ProviderAccountService;
   store?: CredentialsStore;
   metrics?: ProviderMetrics;
+  /** Phase A: optional daily automated SQLite backup with bounded retention. */
+  autoBackup?: () => { directory: string };
 }
 
 export const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // hourly, like the original sweep
 export const QUOTA_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const AUTO_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000; // daily
 
 export function createBackgroundScheduler(deps: BackgroundSchedulerDeps): {
   runAllOnce: () => Promise<void>;
@@ -144,8 +147,19 @@ export function createBackgroundScheduler(deps: BackgroundSchedulerDeps): {
     metricsTick();
   }
 
+  function backupTick(): void {
+    if (!deps.autoBackup) return;
+    try {
+      const result = deps.autoBackup();
+      console.log(`[cloudnest] auto-backup created: ${result.directory}`);
+    } catch {
+      // automated backup is best-effort; never crash the scheduler
+    }
+  }
+
   let cleanupTimer: NodeJS.Timeout | null = null;
   let quotaTimer: NodeJS.Timeout | null = null;
+  let backupTimer: NodeJS.Timeout | null = null;
 
   function start(): void {
     cleanupTimer = setInterval(() => {
@@ -156,13 +170,21 @@ export function createBackgroundScheduler(deps: BackgroundSchedulerDeps): {
       void refreshQuotas();
     }, QUOTA_REFRESH_INTERVAL_MS);
     quotaTimer.unref();
+    if (deps.autoBackup) {
+      backupTimer = setInterval(() => {
+        backupTick();
+      }, AUTO_BACKUP_INTERVAL_MS);
+      backupTimer.unref();
+    }
   }
 
   function stop(): void {
     if (cleanupTimer) clearInterval(cleanupTimer);
     if (quotaTimer) clearInterval(quotaTimer);
+    if (backupTimer) clearInterval(backupTimer);
     cleanupTimer = null;
     quotaTimer = null;
+    backupTimer = null;
   }
 
   return { runAllOnce, start, stop };

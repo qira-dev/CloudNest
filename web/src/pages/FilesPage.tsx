@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState, type DragEvent } from 'react';
 import {
-  ChevronRight, Folder, FolderPlus, Pencil, RefreshCw, RotateCcw,
+  ChevronRight, CloudUpload, Folder, FolderPlus, Pencil, RefreshCw, RotateCcw,
   Trash2, Upload,
 } from 'lucide-react';
 import { api } from '../api.js';
 import { FileTable, type FileTableRow } from '../components/FileTable.js';
-import { ConfirmDialog, Dialog, EmptyState, SkeletonRows, formatBytes, formatDateTime, pageList } from '../components/ui.js';
+import { FileInspectorDrawer } from '../components/FileInspectorDrawer.js';
+import { ConfirmDialog, Dialog, EmptyState, SkeletonRows, formatBytes, formatDateTime, pageList, useToast } from '../components/ui.js';
+import { filesFromDataTransfer, DEFAULT_CHUNK_MIB } from '../features/uploads/upload-helpers.js';
 import { useI18n } from '../i18n-context.js';
 import { useUiMode } from '../ui-mode-context.js';
 
@@ -73,13 +75,10 @@ export function FilesPage({ initialSearch = '', onGoToCloudAccounts, onGoToUploa
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState(initialSearch);
   const [appliedSearch, setAppliedSearch] = useState(initialSearch.trim());
+  const toast = useToast();
   const [detail, setDetail] = useState<FileView | null>(null);
-  // The details panel renders at the end of the page; scrolling it into view
-  // when it opens keeps the panel reachable from a row deep in the list.
-  const detailsRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (detail) detailsRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [detail]);
+  const [dragOver, setDragOver] = useState(false);
+  const [droppingCount, setDroppingCount] = useState(0);
   // FE-13: server-driven pagination so the library is not silently capped at
   // the first 100 rows.
   const [page, setPage] = useState(0);
@@ -295,6 +294,109 @@ export function FilesPage({ initialSearch = '', onGoToCloudAccounts, onGoToUploa
     }
   }
 
+  async function handleFileDrop(ev: DragEvent<HTMLElement>): Promise<void> {
+    ev.preventDefault();
+    setDragOver(false);
+    if (view !== 'files' || droppingCount > 0) return;
+    const dropped = await filesFromDataTransfer(ev.dataTransfer);
+    if (dropped.length === 0) return;
+    setDroppingCount(dropped.length);
+    let uploaded = 0;
+    let failed = 0;
+    const folderCache = new Map<string, string>();
+    const ensureFolderPath = async (segments: string[]): Promise<string | null> => {
+      let parentId: string | null = currentFolder;
+      let keyPrefix = currentFolder ?? 'root';
+      for (const seg of segments) {
+        const name = seg.trim();
+        if (!name) continue;
+        const key = `${keyPrefix}/${name.toLowerCase()}`;
+        const cached = folderCache.get(key);
+        if (cached) {
+          parentId = cached;
+          keyPrefix = key;
+          continue;
+        }
+        const createRes = await api.createFolder(name, parentId, tier);
+        if (createRes.status === 201) {
+          const createdId = (createRes.data as { folder?: { id: string } }).folder?.id;
+          if (createdId) {
+            folderCache.set(key, createdId);
+            parentId = createdId;
+            keyPrefix = key;
+            continue;
+          }
+        }
+        // Folder may already exist (409): look it up in children
+        const listRes = await api.folderChildren(parentId === null ? 'root' : parentId, tier);
+        if (listRes.status === 200) {
+          const match = ((listRes.data as { folders?: Array<{ id: string; name: string }> }).folders ?? [])
+            .find((f) => f.name.toLowerCase() === name.toLowerCase());
+          if (match) {
+            folderCache.set(key, match.id);
+            parentId = match.id;
+            keyPrefix = key;
+            continue;
+          }
+        }
+      }
+      return parentId;
+    };
+    try {
+      for (const item of dropped) {
+        const file = item.file;
+        try {
+          const parts = item.relativePath ? item.relativePath.split('/').filter(Boolean) : [];
+          const dirSegments = parts.length > 1 ? parts.slice(0, -1) : [];
+          const targetParentId = dirSegments.length > 0 ? await ensureFolderPath(dirSegments) : currentFolder;
+          const idem = crypto.randomUUID();
+          const planRes = await api.planUpload({
+            originalName: file.name,
+            sizeBytes: file.size,
+            chunkSizeMiB: DEFAULT_CHUNK_MIB,
+            mimeType: file.type || null,
+            tier,
+            parentId: targetParentId,
+          }, idem);
+          if (planRes.status !== 201 && planRes.status !== 200) {
+            failed++;
+            continue;
+          }
+          const planData = planRes.data as { jobId: string; chunks: Array<{ chunkIndex: number; offsetBytes: number; sizeBytes: number }> };
+          let ok = true;
+          for (const c of planData.chunks ?? []) {
+            const slice = file.slice(c.offsetBytes, c.offsetBytes + c.sizeBytes);
+            const putRes = await api.uploadChunkRaw(planData.jobId, c.chunkIndex, slice);
+            if (putRes.status < 200 || putRes.status >= 300) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) uploaded++;
+          else failed++;
+        } catch {
+          failed++;
+        }
+      }
+      if (uploaded > 0) {
+        toast.push({
+          kind: failed > 0 ? 'info' : 'success',
+          title: `Uploaded ${uploaded} file${uploaded === 1 ? '' : 's'}`,
+          ...(failed > 0 ? { body: `${failed} failed — check Uploads for details.` } : {}),
+        });
+        await load();
+      } else if (failed > 0) {
+        toast.push({
+          kind: 'error',
+          title: 'Drop upload failed',
+          body: 'Check connected storage capacity or use the Uploads page for full controls.',
+        });
+      }
+    } finally {
+      setDroppingCount(0);
+    }
+  }
+
   return (
     <>
       <div className="page-head">
@@ -338,7 +440,24 @@ export function FilesPage({ initialSearch = '', onGoToCloudAccounts, onGoToUploa
       </div>
 
       {view === 'files' ? (
-        <section className="card">
+        <section
+          className={`card files-drop-surface${dragOver ? ' is-drag-over' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); if (!dragOver) setDragOver(true); }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false);
+          }}
+          onDrop={(e) => void handleFileDrop(e)}
+        >
+          {(dragOver || droppingCount > 0) && (
+            <div className="files-drop-banner" role="status">
+              <CloudUpload size={18} aria-hidden="true" />
+              <span>
+                {droppingCount > 0
+                  ? `Uploading ${droppingCount} dropped file${droppingCount === 1 ? '' : 's'}…`
+                  : 'Drop files here to upload directly into this folder'}
+              </span>
+            </div>
+          )}
           {!searching && (
             <nav className="breadcrumb" aria-label={t.files.folders.breadcrumbAria}>
               <button
@@ -591,39 +710,12 @@ export function FilesPage({ initialSearch = '', onGoToCloudAccounts, onGoToUploa
       )}
 
       {detail && view === 'files' && (
-        <section className="card" ref={detailsRef}>
-          <div className="page-head">
-            <h2>{t.files.details.title}</h2>
-            <button type="button" className="btn-secondary" onClick={() => setDetail(null)}>{t.common.close}</button>
-          </div>
-          <ul className="plain-list">
-            <li><strong>{t.files.details.nameLabel}</strong> {detail.originalName}</li>
-            <li><strong>{t.files.details.sizeLabel}</strong> {formatBytes(detail.sizeBytes)} ({detail.sizeBytes} bytes)</li>
-            <li><strong>{t.files.details.typeLabel}</strong> {detail.mimeType ?? t.common.unknown}</li>
-            <li><strong>{t.files.details.chunksLabel}</strong> {tf(t.files.details.chunksValue, { count: detail.chunkCount, size: formatBytes(detail.chunkSizeBytes) })}</li>
-            <li><strong>{t.files.details.stateLabel}</strong> {detail.state}</li>
-            <li><strong>{t.files.details.storedAcrossLabel}</strong> {detail.storedAcross.length === 0 ? t.common.notPlaced : detail.storedAcross.join(', ')}</li>
-            <li>
-              <strong>{t.files.details.availabilityLabel}</strong>{' '}
-              {detail.storageHealth?.status === 'account_unavailable' ? (
-                <>
-                  {tf(t.files.details.reconnectRequired, {
-                    accounts: detail.storageHealth.unavailable.map((u) => u.label).join(', '),
-                  })}
-                  {onGoToCloudAccounts && (
-                    <button type="button" className="btn-inline" style={{ marginLeft: 8 }} onClick={onGoToCloudAccounts}>
-                      {t.files.details.goToCloudAccounts}
-                    </button>
-                  )}
-                </>
-              ) : (
-                t.files.details.allAccountsOk
-              )}
-            </li>
-            <li><strong>{t.files.details.createdLabel}</strong> {formatDateTime(detail.createdAt)}</li>
-            <li><strong>{t.files.details.completedLabel}</strong> {formatDateTime(detail.completedAt)}</li>
-          </ul>
-        </section>
+        <FileInspectorDrawer
+          file={detail}
+          onClose={() => setDetail(null)}
+          onReload={load}
+          {...(onGoToCloudAccounts ? { onGoToCloudAccounts } : {})}
+        />
       )}
 
       {newFolderOpen && (

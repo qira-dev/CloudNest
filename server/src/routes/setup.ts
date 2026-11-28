@@ -4,15 +4,22 @@ import type Database from 'better-sqlite3';
 import { hashPassword, validatePasswordPolicy } from '../auth/password.js';
 import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
+import { makeLimiterKey } from '../middleware/limiter-key.js';
 
 /** First-run setup: public only while no admin exists; rate-limited; CSRF-protected. */
-export function setupRouter(queries: Queries, csrf: CsrfBundle, getDb: () => Database.Database): Router {
+export function setupRouter(
+  queries: Queries,
+  csrf: CsrfBundle,
+  getDb: () => Database.Database,
+  tunnelRunning: () => boolean = () => false,
+): Router {
   const router = Router();
   const setupLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 5,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    keyGenerator: makeLimiterKey(tunnelRunning),
     message: { error: 'Too many attempts. Try again later.' },
   });
 
