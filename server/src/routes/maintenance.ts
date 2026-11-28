@@ -9,6 +9,9 @@ import type { Queries } from '../db/queries.js';
 import type { CsrfBundle } from '../auth/csrf.js';
 import { requireAdmin } from '../middleware/require-admin.js';
 import { makeLimiterKey } from '../middleware/limiter-key.js';
+import { exportRecoveryKit, masterKeyFingerprint, verifyRecoveryKit } from '../maintenance/kit-export.js';
+import type { ScrubberService } from '../maintenance/scrubber-service.js';
+import type { AlertService } from '../alerts/alert-service.js';
 
 /**
  * Maintenance, diagnostics and tunnel routes (M12.b/c/d).
@@ -25,6 +28,10 @@ export function maintenanceRouter(deps: {
   dbPath: string;
   counts: () => Record<string, number>;
   tunnelRunning?: () => boolean;
+  masterKey?: Buffer;
+  appVersion?: string;
+  scrubber?: ScrubberService;
+  alerts?: AlertService;
 }): Router {
   const router = Router();
   const adminOnly = requireAdmin(deps.queries);
@@ -209,6 +216,97 @@ export function maintenanceRouter(deps: {
     const status = deps.tunnel.forgetAuthorization();
     deps.queries.recordAudit('tunnel_authorization_forgotten', true, status.authorization.state);
     res.json({ ok: true, status });
+  });
+
+  // ---- Encryption Recovery Kit (v1) ----
+  router.get('/api/maintenance/recovery-kit/status', adminOnly, (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.masterKey) {
+      res.status(503).json({ error: 'recovery_kit_unavailable' });
+      return;
+    }
+    res.json({
+      available: true,
+      keyFingerprint: masterKeyFingerprint(deps.masterKey),
+    });
+  });
+
+  router.post('/api/maintenance/recovery-kit/export', adminOnly, deps.csrf.doubleCsrfProtection, heavyLimiter, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.masterKey) {
+      res.status(503).json({ error: 'recovery_kit_unavailable' });
+      return;
+    }
+    const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : '';
+    try {
+      const kit = exportRecoveryKit(deps.masterKey, passphrase, deps.appVersion ?? '0.1.0');
+      deps.queries.recordAudit('recovery_kit_exported', true, kit.keyFingerprint);
+      res.json({ ok: true, kit });
+    } catch (err) {
+      res.status(400).json({ error: 'invalid_passphrase', message: err instanceof Error ? err.message : 'Invalid passphrase' });
+    }
+  });
+
+  router.post('/api/maintenance/recovery-kit/verify', adminOnly, deps.csrf.doubleCsrfProtection, heavyLimiter, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.masterKey) {
+      res.status(503).json({ error: 'recovery_kit_unavailable' });
+      return;
+    }
+    const passphrase = typeof req.body?.passphrase === 'string' ? req.body.passphrase : '';
+    const result = verifyRecoveryKit(req.body?.kit, passphrase, deps.masterKey);
+    res.json(result);
+  });
+
+  // ---- Storage Integrity Scrubber & Auto-Heal ----
+  router.get('/api/maintenance/scrub/status', adminOnly, (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ report: deps.scrubber?.getLastReport() ?? null });
+  });
+
+  router.post('/api/maintenance/scrub/run', adminOnly, deps.csrf.doubleCsrfProtection, heavyLimiter, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.scrubber) {
+      res.status(503).json({ error: 'scrubber_unavailable' });
+      return;
+    }
+    const autoHeal = req.body?.autoHeal !== false;
+    const report = deps.scrubber.runScrub({ autoHeal });
+    deps.queries.recordAudit('storage_scrub_run', report.atRiskChunks === 0, 'completed', {
+      filesScanned: report.filesScanned,
+      chunksScanned: report.chunksScanned,
+      healedChunks: report.healedChunks,
+      atRiskChunks: report.atRiskChunks,
+    });
+    if (report.atRiskChunks > 0 && deps.alerts) {
+      void deps.alerts.dispatch({
+        event: 'scrub_at_risk',
+        severity: 'critical',
+        title: `Storage Integrity Alert: ${report.atRiskChunks} chunk(s) at risk`,
+        message: `Integrity scrub scanned ${report.filesScanned} files (${report.chunksScanned} chunks). ${report.healedChunks} auto-healed, ${report.atRiskChunks} still at risk.`,
+      });
+    }
+    res.json({ ok: true, report });
+  });
+
+  // ---- Multi-Channel DevOps Alerts Test ----
+  router.post('/api/maintenance/alerts/test', adminOnly, deps.csrf.doubleCsrfProtection, heavyLimiter, async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.alerts) {
+      res.status(503).json({ error: 'alerts_unavailable' });
+      return;
+    }
+    const result = await deps.alerts.dispatch(
+      {
+        event: 'test_alert',
+        severity: 'info',
+        title: 'CloudNest Test Alert',
+        message: 'Your CloudNest alert channel is configured and working properly.',
+      },
+      { force: true },
+    );
+    deps.queries.recordAudit('alert_test_sent', true, `${result.configuredChannels}_channels`);
+    res.json({ ok: true, result });
   });
 
   return router;

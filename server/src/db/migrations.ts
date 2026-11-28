@@ -1178,6 +1178,27 @@ const M0021_CHUNK_ENCRYPTION: Migration = {
   },
 };
 
+const M0022_FILE_VERSIONS: Migration = {
+  version: 22,
+  name: '0022-file-versions',
+  up(db) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS file_versions (
+        id TEXT PRIMARY KEY,
+        file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        version_number INTEGER NOT NULL,
+        original_name TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        sha256 TEXT,
+        chunk_snapshot_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        created_by TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_file_versions_file ON file_versions(file_id, version_number DESC);
+    `);
+  },
+};
+
 export const allMigrations: readonly Migration[] = [
   M0001_INFRASTRUCTURE,
   M0002_CORE_METADATA_SCHEMA,
@@ -1200,4 +1221,5 @@ export const allMigrations: readonly Migration[] = [
   M0019_PROVIDER_DISPLAY_NAME,
   M0020_ADMIN_USERNAME_FREE,
   M0021_CHUNK_ENCRYPTION,
+  M0022_FILE_VERSIONS,
 ];

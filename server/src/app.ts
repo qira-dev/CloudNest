@@ -7,6 +7,10 @@ import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { healthRouter } from './routes/health.js';
+import { ScrubberService } from './maintenance/scrubber-service.js';
+import { AlertService } from './alerts/alert-service.js';
+import { FileVersionService } from './files/version-service.js';
+import { webdavRouter } from './routes/webdav.js';
 import { setupRouter } from './routes/setup.js';
 import { authRouter } from './routes/auth.js';
 import { usersRouter } from './routes/users.js';
@@ -324,7 +328,11 @@ export function createApp(options: {
   // Roadmap Phase 4: folders, trash and the bell's feed (principal-scoped;
   // mutations CSRF-protected inside the router). Phase 5 adds the mirror
   // endpoints on the same principal+CSRF discipline.
-  app.use(filesRouter({ queries, csrf, folders, trash, notifications, uploads, mirror, deletions }));
+  const versions = new FileVersionService(options.db);
+  app.use(filesRouter({ queries, csrf, folders, trash, notifications, uploads, mirror, deletions, versions }));
+
+  // WebDAV Class 1 endpoint (/webdav/*) for native OS drive mounting
+  app.use(webdavRouter({ db: options.db, downloads, folders }));
 
   // Roadmap Phase 5: per-provider reliability metrics for the health badge
   // (admin-only inside the router — accounts are admin knowledge).
@@ -380,9 +388,24 @@ export function createApp(options: {
     queries, csrf, settings, appVersion: options.appVersion, dataDir: options.dataDir,
     port: options.port, appBaseUrl: options.appBaseUrl, instanceId, tunnelStatus: () => tunnel.status(),
   }));
+  const scrubber = new ScrubberService(options.db);
+  const alerts = new AlertService(settings);
   app.use(maintenanceRouter({
-    queries, csrf, maintenance, diagnostics, tunnel, dbPath: options.dbPath, counts, tunnelRunning: tunnelActive,
+    queries,
+    csrf,
+    maintenance,
+    diagnostics,
+    tunnel,
+    dbPath: options.dbPath,
+    counts,
+    tunnelRunning: tunnelActive,
+    masterKey: credentialsStore.getKey().key,
+    appVersion: options.appVersion,
+    scrubber,
+    alerts,
   }));
+  app.set('scrubber', scrubber);
+  app.set('alerts', alerts);
   app.set('settings', settings);
   app.set('tunnel', tunnel);
   app.set('capabilityMatrix', capabilityMatrix);

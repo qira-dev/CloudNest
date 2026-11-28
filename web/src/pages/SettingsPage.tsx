@@ -9,6 +9,7 @@ import { ChangePasswordPanel } from './AuthPages.js';
 import { UsersPanel } from './UsersPanel.js';
 import { ProviderSetupCard } from '../components/ProviderSetupCard.js';
 import { AuditLogPanel } from '../components/AuditLogPanel.js';
+import { AlertsConfigCard, IntegrityScrubberCard, RecoveryKitCard, WebDavMountCard } from '../components/OpsPanels.js';
 import { applyTheme, currentTheme, type Theme } from '../theme.js';
 import { setConfirmDestructivePreference, confirmDestructive } from '../confirm.js';
 import { formatBytes, formatDateTime } from '../components/ui.js';
@@ -46,6 +47,12 @@ interface Settings {
   'security.confirmDestructive': boolean;
   'security.encryptChunks': boolean;
   'domain.publicBaseUrl': string | null;
+  'alerts.enabled'?: boolean;
+  'alerts.quotaThresholdPct'?: number;
+  'alerts.webhookUrl'?: string | null;
+  'alerts.discordWebhookUrl'?: string | null;
+  'alerts.telegramBotToken'?: string | null;
+  'alerts.telegramChatId'?: string | null;
 }
 
 interface SystemInfo {
@@ -872,6 +879,7 @@ export function SettingsPage({
             </div>
           )}
         </section>
+        <WebDavMountCard baseUrl={settings['domain.publicBaseUrl'] ?? system.appBaseUrl} />
         </div>
       )}
 
@@ -895,9 +903,10 @@ export function SettingsPage({
                 checked={settings['security.encryptChunks'] === true}
                 onChange={(e) => void save({ 'security.encryptChunks': e.target.checked })}
               />
-              <span>Encrypt new file chunks at rest (requires backing up <code>credential-master.key</code> for disaster recovery)</span>
+              <span>Encrypt new file chunks at rest (use the Recovery Kit below to back up your master key)</span>
             </label>
           </section>
+          <RecoveryKitCard />
           <section className="card">
             <h2>{t.settings.security.providerStatus}</h2>
             <p className="muted small">{t.settings.security.providerStatusNote}</p>
@@ -1022,13 +1031,15 @@ export function SettingsPage({
               <p className="muted small">{t.settings.restore.hint}</p>
             )}
           </section>
+          <AlertsConfigCard settings={settings} onSave={save} busy={busy} />
         </>
         </div>
       )}
 
       {section === 'diagnostics' && (
         <div role="tabpanel" id="settings-panel-diagnostics" aria-labelledby="settings-tab-diagnostics">
-        <section className="card">
+        <IntegrityScrubberCard />
+        <section className="card" style={{ marginTop: 16 }}>
           <h2>{t.settings.diagnostics.title}</h2>
           <p className="muted small">{t.settings.diagnostics.note}</p>
           <div className="actions">

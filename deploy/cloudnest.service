@@ -1,0 +1,35 @@
+[Unit]
+Description=CloudNest Self-Hosted Multi-Cloud Storage Server
+Documentation=https://github.com/qira-dev/CloudNest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cloudnest
+Group=cloudnest
+WorkingDirectory=/opt/cloudnest
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=CLOUDNEST_DATA_DIR=/var/lib/cloudnest
+ExecStart=/usr/bin/node /opt/cloudnest/dist/server/src/index.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+# Systemd sandboxing & privilege hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/cloudnest
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=multi-user.target

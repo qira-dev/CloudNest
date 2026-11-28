@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Copy, Download, ExternalLink, FolderInput, Pencil, Share2, Trash2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Copy, Download, ExternalLink, FolderInput, History, Pencil, RotateCcw, Share2, Trash2, X } from 'lucide-react';
 import { api } from '../api.js';
 import { useFileActions } from './FileActionsProvider.js';
 import { Badge, TypeIcon, formatBytes, formatDateTime } from './ui.js';
@@ -208,8 +208,100 @@ export function FileInspectorDrawer({
             <li><strong>{t.files.details.createdLabel}</strong> {formatDateTime(file.createdAt)}</li>
             <li><strong>{t.files.details.completedLabel}</strong> {formatDateTime(file.completedAt)}</li>
           </ul>
+          <VersionHistoryBlock fileId={file.id} onRestored={onReload} />
         </div>
       </aside>
+    </div>
+  );
+}
+
+interface VersionEntry {
+  id: string;
+  versionNumber: number;
+  originalName: string;
+  sizeBytes: number;
+  chunkCount: number;
+  createdAt: string;
+}
+
+function VersionHistoryBlock({ fileId, onRestored }: { fileId: string; onRestored: () => Promise<void> | void }) {
+  const [versions, setVersions] = useState<VersionEntry[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void api.listFileVersions(fileId).then((r) => {
+      if (active && r.status === 200) {
+        setVersions((r.data as { versions: VersionEntry[] }).versions ?? []);
+      }
+    });
+    return () => { active = false; };
+  }, [fileId]);
+
+  async function saveSnapshot() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.createFileVersion(fileId);
+      if (r.status === 201) {
+        const list = await api.listFileVersions(fileId);
+        if (list.status === 200) setVersions((list.data as { versions: VersionEntry[] }).versions ?? []);
+        setMsg('Snapshot saved.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restore(versionId: string, verNum: number) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.restoreFileVersion(fileId, versionId);
+      if (r.status === 200) {
+        const list = await api.listFileVersions(fileId);
+        if (list.status === 200) setVersions((list.data as { versions: VersionEntry[] }).versions ?? []);
+        await onRestored();
+        setMsg(`Restored v${verNum} (previous state saved automatically).`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--cn-border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+        <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13.5 }}>
+          <History size={15} aria-hidden="true" /> Version History (up to 5)
+        </strong>
+        <button type="button" className="btn-secondary btn-compact" disabled={busy} onClick={() => void saveSnapshot()}>
+          Save Snapshot
+        </button>
+      </div>
+      {msg && <p className="muted small" role="status" style={{ marginBottom: 6 }}>{msg}</p>}
+      {versions.length === 0 ? (
+        <p className="muted small">No saved snapshots yet. Click Save Snapshot to lock in a restorable point.</p>
+      ) : (
+        <ul className="plain-list" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {versions.map((v) => (
+            <li key={v.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12.5 }}>
+              <span>
+                <strong>v{v.versionNumber}</strong> · {formatBytes(v.sizeBytes)} · <span className="muted">{formatDateTime(v.createdAt)}</span>
+              </span>
+              <button
+                type="button"
+                className="btn-inline"
+                disabled={busy}
+                onClick={() => void restore(v.id, v.versionNumber)}
+              >
+                <RotateCcw size={12} aria-hidden="true" /> Restore
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -24,6 +24,12 @@ export interface SettingsShape {
   'security.confirmDestructive': boolean;
   'security.encryptChunks': boolean;
   'domain.publicBaseUrl': string | null;
+  'alerts.enabled': boolean;
+  'alerts.quotaThresholdPct': number;
+  'alerts.webhookUrl': string | null;
+  'alerts.discordWebhookUrl': string | null;
+  'alerts.telegramBotToken': string | null;
+  'alerts.telegramChatId': string | null;
 }
 
 export const SETTINGS_DEFAULTS: SettingsShape = {
@@ -38,6 +44,12 @@ export const SETTINGS_DEFAULTS: SettingsShape = {
   'security.confirmDestructive': true,
   'security.encryptChunks': false,
   'domain.publicBaseUrl': null,
+  'alerts.enabled': false,
+  'alerts.quotaThresholdPct': 90,
+  'alerts.webhookUrl': null,
+  'alerts.discordWebhookUrl': null,
+  'alerts.telegramBotToken': null,
+  'alerts.telegramChatId': null,
 };
 
 export class SettingsError extends Error {
@@ -108,9 +120,39 @@ export function validateSetting(key: string, raw: unknown): unknown {
     case 'upload.verifyIntegrity':
     case 'share.requirePassword':
     case 'security.confirmDestructive':
-    case 'security.encryptChunks': {
+    case 'security.encryptChunks':
+    case 'alerts.enabled': {
       if (typeof raw !== 'boolean') throw new SettingsError(`value for ${key} must be a boolean`);
       return raw;
+    }
+    case 'alerts.quotaThresholdPct': {
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 50 || n > 99) {
+        throw new SettingsError('quota alert threshold must be an integer between 50 and 99');
+      }
+      return n;
+    }
+    case 'alerts.webhookUrl':
+    case 'alerts.discordWebhookUrl': {
+      if (raw === null || raw === '') return null;
+      const value = String(raw).trim();
+      let url: URL;
+      try {
+        url = new URL(value);
+      } catch {
+        throw new SettingsError(`${key} must be a valid URL`);
+      }
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new SettingsError(`${key} must use https:// or http://`);
+      }
+      return value;
+    }
+    case 'alerts.telegramBotToken':
+    case 'alerts.telegramChatId': {
+      if (raw === null || raw === '') return null;
+      const value = String(raw).trim();
+      if (value.length > 200) throw new SettingsError(`${key} is too long`);
+      return value;
     }
     default:
       throw new SettingsError(`unknown setting: ${key}`);

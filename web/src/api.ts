@@ -316,6 +316,16 @@ export const api = {
   getSettings: () => request('GET', '/api/settings'),
   saveSettings: (patch: Record<string, unknown>) => request('PATCH', '/api/settings', patch),
   verifyDomain: (url: string) => request('POST', '/api/settings/verify-domain', { url }),
+  getRecoveryKitStatus: () => request('GET', '/api/maintenance/recovery-kit/status'),
+  exportRecoveryKit: (passphrase: string) => request('POST', '/api/maintenance/recovery-kit/export', { passphrase }),
+  verifyRecoveryKit: (kit: unknown, passphrase: string) => request('POST', '/api/maintenance/recovery-kit/verify', { kit, passphrase }),
+  getScrubStatus: () => request('GET', '/api/maintenance/scrub/status'),
+  runScrub: (autoHeal = true) => request('POST', '/api/maintenance/scrub/run', { autoHeal }),
+  sendTestAlert: () => request('POST', '/api/maintenance/alerts/test'),
+  listFileVersions: (fileId: string) => request('GET', `/api/files/${encodeURIComponent(fileId)}/versions`),
+  createFileVersion: (fileId: string) => request('POST', `/api/files/${encodeURIComponent(fileId)}/versions`),
+  restoreFileVersion: (fileId: string, versionId: string) =>
+    request('POST', `/api/files/${encodeURIComponent(fileId)}/versions/${encodeURIComponent(versionId)}/restore`),
   createBackup: () => request('POST', '/api/maintenance/backup'),  listBackups: () => request('GET', '/api/maintenance/backups'),
   verifyBackup: (databasePath: string) => request('POST', '/api/maintenance/verify', { databasePath }),
   restoreBackup: (databasePath: string, targetDir: string, confirmOverwrite = false) =>

@@ -28,6 +28,7 @@ interface FilesRouterDeps {
   uploads: UploadService;
   mirror: MirrorService;
   deletions?: import('../deletions/deletion-service.js').DeletionService;
+  versions?: import('../files/version-service.js').FileVersionService;
 }
 
 function folderError(res: Response, err: unknown): void {
@@ -322,6 +323,52 @@ export function filesRouter(deps: FilesRouterDeps): Router {
     const principal = req.principal!;
     const marked = deps.notifications.markAllRead(principal.id);
     res.json({ ok: true, marked, unreadCount: 0 });
+  });
+
+  // ---- File Versioning (M0022) ----
+  router.get('/api/files/:fileId/versions', principalOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.versions) {
+      res.json({ versions: [] });
+      return;
+    }
+    const fileId = String(req.params['fileId']);
+    res.json({ versions: deps.versions.listVersions(fileId) });
+  });
+
+  router.post('/api/files/:fileId/versions', principalOnly, deps.csrf.doubleCsrfProtection, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.versions) {
+      res.status(503).json({ error: 'versioning_unavailable' });
+      return;
+    }
+    const fileId = String(req.params['fileId']);
+    const actor = req.principal?.id ?? 'admin';
+    const created = deps.versions.createSnapshot(fileId, actor);
+    if (!created) {
+      res.status(404).json({ error: 'file_not_found' });
+      return;
+    }
+    deps.queries.recordAudit('file_version_saved', true, `v${created.versionNumber}`, { fileId });
+    res.status(201).json({ ok: true, version: created });
+  });
+
+  router.post('/api/files/:fileId/versions/:versionId/restore', principalOnly, deps.csrf.doubleCsrfProtection, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!deps.versions) {
+      res.status(503).json({ error: 'versioning_unavailable' });
+      return;
+    }
+    const fileId = String(req.params['fileId']);
+    const versionId = String(req.params['versionId']);
+    const actor = req.principal?.id ?? 'admin';
+    const outcome = deps.versions.restoreVersion(fileId, versionId, actor);
+    if (!outcome.restored) {
+      res.status(404).json({ error: 'version_not_found' });
+      return;
+    }
+    deps.queries.recordAudit('file_version_restored', true, `v${outcome.versionNumber}`, { fileId, versionId });
+    res.json({ ok: true, versionNumber: outcome.versionNumber });
   });
 
   return router;
