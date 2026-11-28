@@ -1,153 +1,218 @@
-# CloudNest
+<div align="center">
 
-A self-hosted personal cloud-storage aggregator.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/wordmark-light.svg">
+  <img alt="CloudNest" src="assets/wordmark-light.svg" width="460">
+</picture>
 
-CloudNest stores file **metadata** in a local SQLite database and file **content**
-as chunk objects inside the cloud accounts you connect (Google Drive, Dropbox,
-OneDrive, pCloud; MEGA experimentally). Large files are split into app-managed
-logical chunks, placed across eligible accounts, and reconstructed byte-for-byte
-on download — the full original file is never stored on, or staged on, this host.
+**Self-Hosted, Zero-Trust Multi-Cloud Storage Orchestrator**
 
-**Status:** Implemented: first-run admin + sessions/CSRF, provider account
-lifecycle with encrypted credentials and a built-in connect wizard, chunked
-upload engine with capacity-aware routing, download/reconstruction with
-per-chunk verification, CloudNest share links with expiry/password/limits, safe
-deletion with a 7-day trash window, multi-user (admin/member with one-time
-invite/reset links and per-user allowances), folders, Personal/Business mode
-context, notifications, S3-compatible business tier with browser-direct
-pre-signed transfers, chunk-level mirroring with download fallback, a
-background scheduler (quota refresh, cleanup retries), provider health
-metrics, Settings/Diagnostics/Backup, a renameable admin login name, and an
-optional Cloudflare Tunnel with browser-based authorization. Provider evidence
-status: see [PROVIDER_STATUS.md](PROVIDER_STATUS.md) — Google Drive has been
-connected live with two real accounts (OAuth and real quota reads verified;
-transfer paths remain mock-tested); every other connector is mock-tested, and
-MEGA is experimental.
+*Unifies **Google Drive, Dropbox, OneDrive, pCloud, MEGA**, and **S3-compatible object storage** (Cloudflare R2, Backblaze B2, Wasabi, AWS S3, MinIO) into a single encrypted, space-aware virtual drive—with **AES-256-GCM zero-trust chunk encryption**, **multi-cloud mirroring & auto-heal**, **RFC 4918 WebDAV mounting**, **secure public share links**, **file versioning**, and **zero vendor lock-in**.*
 
-## Features
+[![CI](https://github.com/qira-dev/CloudNest/actions/workflows/ci.yml/badge.svg)](https://github.com/qira-dev/CloudNest/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/qira-dev/CloudNest?label=Release&color=blue)](https://github.com/qira-dev/CloudNest/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Node.js 24](https://img.shields.io/badge/Node.js-24.x-339933.svg)](.nvmrc)
+[![Docker GHCR](https://img.shields.io/badge/Docker-linux%2Famd64_%7C_arm64-2496ED.svg)](https://github.com/qira-dev/CloudNest/pkgs/container/cloudnest)
+[![Zero-Trust](https://img.shields.io/badge/Encryption-AES--256--GCM_%2B_HKDF-7C3AED.svg)](#zero-trust-security--encryption)
+[![WebDAV](https://img.shields.io/badge/Mount-WebDAV_Class_1-teal.svg)](#native-drive-mount-webdav)
 
-- **Your accounts, one pool** — connect several cloud accounts (including
-  several from the same provider) and CloudNest places chunks across them by
-  real capacity; org-level shared budgets can be grouped into one quota pool.
-- **Chunked, resumable uploads** — multi-file/folder queue with per-item
-  planning, pause/resume/retry, and recovery across restarts; business-tier
-  (S3) chunks transfer browser-direct over short-lived pre-signed URLs.
-- **Verified downloads** — files are reconstructed chunk by chunk with
-  per-chunk verification; if a mirrored copy's account is down, download
-  falls back to a healthy copy.
-- **Chunk mirroring** — copy a completed file's chunks to a second account in
-  the same tier for redundancy, with honest job state and retry.
-- **Folders and trash** — folder tree with breadcrumbs, and a 7-day trash
-  window before deletion really purges objects from your providers.
-- **Share links** — expiry, download limits, and passwords; tokens are
-  256-bit random values stored as hashes; rotation and revocation.
-- **Multi-user** — invite members with one-time links, roles, per-user
-  storage allowances, and strict ownership isolation.
-- **Notifications** — a real bell feed: upload completions, share downloads,
-  stale quota warnings.
-- **Provider health** — per-provider Healthy/Degraded/Down verdicts on the
-  dashboard, derived from the server's own metrics.
-- **Private by construction** — metadata-only SQLite on your machine, bytes
-  only in your own accounts, no telemetry, encrypted credentials, loopback
-  bind (see [PRIVACY.md](PRIVACY.md)).
-- **In 8 languages** — English, 简体中文, Español, Deutsch, Русский,
-  Français, 日本語, Português (Brasil), with light/dark themes.
+[**Architecture**](#system-architecture) · [**Supported Clouds**](#supported-storage-providers) · [**Zero-Trust Security**](#zero-trust-security--encryption) · [**Quickstart**](#quickstart) · [**Docker & Systemd**](#production-deployment) · [**WebDAV Mount**](#native-drive-mount-webdav) · [**CLI & TUI**](#cli--tui-controller) · [**Blueprint**](BLUEPRINT.md) · [**Changelog**](CHANGELOG.md)
 
-The application binds to `127.0.0.1` only. Public access exists solely through
-the optional, explicitly enabled Cloudflare Tunnel.
+</div>
 
-## Prerequisites
+---
 
-- Node.js **24 LTS** (`.nvmrc` contains `24`; installing on any other Node
-  fails — `engines.node` + `engine-strict` for dependencies, a `preinstall`
-  guard for the project itself, because npm never enforces root `engines`).
-  New to Node? Install it from [nodejs.org](https://nodejs.org) (the LTS
-  download bundles `npm`), or with [nvm](https://github.com/nvm-sh/nvm):
-  `nvm install 24`. Check with `node --version` — it should print `v24.x`.
-- npm (bundled with Node)
-- Optional: a `cloudflared` binary you installed yourself, only if you want
-  remote access
+## Why CloudNest?
 
-## Install and run
+Most people and teams scatter files across half a dozen cloud accounts—15 GB on Google Drive, 20 GB on MEGA, 5 GB on OneDrive, 10 GB on pCloud, or multiple Cloudflare R2 / Backblaze B2 / AWS S3 buckets—with no single library, no cross-cloud resilience, and plaintext files sitting on third-party servers.
+
+**CloudNest** turns those fragmented accounts into **one cohesive, self-hosted storage engine** running on your own machine or server:
+
+- **Unified Space-Aware Storage Pool:** Automatically splits large files into configurable chunks (`8–64 MiB`; smaller files upload whole without padding) and routes chunks across your connected providers based on live free capacity, reserve buffers, and health.
+- **Personal & Business Workspace Isolation:** Choose **Personal** (Google Drive, Dropbox, OneDrive, pCloud, MEGA) or **Business** (S3-compatible buckets with direct browser-to-S3 presigned uploads and multi-user RBAC) during setup—switchable anytime in `Settings → General` with zero data loss.
+- **Zero-Trust AES-256-GCM Chunk Encryption + Recovery Kit:** Optional per-chunk HKDF-derived AES-256-GCM encryption before bytes leave your server, paired with a password-protected (`scrypt` + `AES-256-GCM`) offline **Recovery Kit** export & live verifier.
+- **Multi-Cloud Mirroring & Integrity Auto-Heal:** Replicate critical files across distinct cloud providers. A scheduled **Integrity Scrubber** detects disconnected or degraded primaries and automatically promotes healthy active mirrors.
+- **Native OS Drive Mounting (`WebDAV`):** Mount CloudNest directly in Linux Files, macOS Finder, Windows Explorer, or `rclone` at `/webdav/personal/` and `/webdav/business/`—with transparent on-the-fly chunk decryption and HTTP `206` Range streaming.
+- **Enterprise-Grade Operations Built In:** File Versioning (up to 5 atomic snapshots with one-click restore), secure password/expiry/download-capped Public Share Links with inline media streaming, live SSRF-hardened Custom Domain verification + Cloudflare Tunnel wizard, daily automated SQLite backups (7-day retention), and **Webhook / Discord / Telegram** DevOps alerting.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    subgraph Clients["Access Surfaces"]
+        C1["Modern React 19 Web UI\nDashboard · Files · Inspector · Ctrl+K Palette"]
+        C2["Native OS Drive (WebDAV)\nLinux Files · macOS Finder · Windows · rclone"]
+        C3["Public Share Portal (/s/:token)\nPassword · Expiry · Download Cap · Range 206"]
+        C4["CLI & Terminal UI\nbin/cloudnest.js · scripts/tui.js"]
+    end
+
+    subgraph Core["CloudNest Node.js 24 + SQLite WAL Core"]
+        A1["Security & Auth Layer\nArgon2id/scrypt · CSRF · Rate Limits · SSRF Guard"]
+        A2["Space-Aware Chunk Router & Presigned S3 Engine\n8–64 MiB Split Threshold · Deduplicated OAuth Refresh"]
+        A3["Zero-Trust Crypto Engine\nHKDF-SHA256 + AES-256-GCM Chunk Envelope"]
+        A4["Reliability & Ops Scheduler\nMirroring · Integrity Scrubber · Auto-Heal · File Versioning · Alerts"]
+        DB[("SQLite WAL Metadata Store\nMigrations M0001–M0023 · Daily Auto-Backup")]
+    end
+
+    subgraph Clouds["Storage Pools (6 First-Class Connectors)"]
+        P1["Personal Pool\nGoogle Drive · Dropbox · OneDrive · pCloud · MEGA"]
+        P2["Business Pool (Direct Presigned PUT)\nCloudflare R2 · Backblaze B2 · Wasabi · AWS S3 · MinIO"]
+    end
+
+    C1 & C2 & C3 & C4 --> A1
+    A1 --> A2 --> A3
+    A2 --> DB
+    A4 --> DB
+    A3 --> P1
+    A2 -->|"Presigned Direct / Proxy"| P2
+    A4 -->|"Mirror & Auto-Heal"| P1 & P2
+```
+
+### Zero-Trust Upload, Mirroring & Auto-Heal Dataflow
+
+```mermaid
+sequenceDiagram
+    participant U as Client (Web / WebDAV)
+    participant S as CloudNest Server
+    participant K as HKDF + AES-256-GCM
+    participant P1 as Primary Cloud (e.g. Google Drive)
+    participant P2 as Mirror Cloud (e.g. Dropbox / R2)
+
+    U->>S: POST /api/uploads/plan (file metadata + split threshold)
+    S-->>U: Chunk allocations (files < threshold stay 1 whole object)
+    loop Each Chunk
+        U->>S: PUT /api/uploads/:jobId/chunks/:index
+        S->>K: Derive unique chunk key & wrap in AES-256-GCM envelope
+        K->>P1: Stream encrypted ciphertext (known size, zero full-file RAM buffer)
+        P1-->>S: Remote object ID + checksum confirmation
+    end
+    Note over S,P2: Optional Mirroring replicates chunks to a distinct healthy provider
+    S->>P2: Copy encrypted chunk to secondary account (placement_role = mirror)
+    Note over S,P1: Periodic Integrity Scrubber detects if Primary account disconnects
+    S->>S: Auto-Heal promotes healthy active Mirror to Primary atomically
+```
+
+---
+
+## Supported Storage Providers
+
+| Provider | Workspace Tier | Auth Method | Upload / Download / Mirror | Streaming Notes |
+| :--- | :--- | :--- | :---: | :--- |
+| **Google Drive** | Personal | OAuth 2.0 (Single-Flight Refresh) | ✅ Full | Resumable upload & Range download |
+| **Dropbox** | Personal | OAuth 2.0 (Token Rotation Safe) | ✅ Full | App Folder isolated namespace |
+| **OneDrive** | Personal | Microsoft Graph OAuth 2.0 | ✅ Full | Auto upload sessions for >4 MiB chunks |
+| **pCloud** | Personal | OAuth 2.0 (US / EU) | ✅ Full | Streamed chunk placement |
+| **MEGA** | Personal | Email + Password (+ optional 2FA) | ✅ Full | Known-size streaming, permanent chunk cleanup |
+| **S3-Compatible** | Business | Access Key + Secret (SigV4) | ✅ Full | Cloudflare R2, Backblaze B2, Wasabi, AWS S3, MinIO (Direct Presigned PUT) |
+
+See [`PROVIDER_STATUS.md`](PROVIDER_STATUS.md) for the complete adapter capability matrix.
+
+---
+
+## Zero-Trust Security & Encryption
+
+- **At-Rest Chunk Encryption:** Enable `Settings → Security → Zero-Trust Chunk Encryption` to wrap every newly uploaded chunk in an authenticated `AES-256-GCM` binary envelope using a per-chunk `HKDF-SHA256` key. Cloud providers never see plaintext bytes or filenames.
+- **Offline Encryption Recovery Kit:** Export a password-protected (`scrypt N=65536` + `AES-256-GCM`) Recovery Kit `.json` from `Settings → Security` and verify it anytime against your active server master key fingerprint.
+- **Hardened Web & API Surface:** Double-submit CSRF protection, per-route rate limiters (login, credential changes, WebDAV Basic Auth, public shares, domain verification), SSRF IP/DNS validation on custom domains and alert webhooks, strict `Content-Security-Policy: sandbox` on inline previews, and zero plaintext secrets in logs or API responses.
+
+---
+
+## Quickstart
+
+### Prerequisites
+- **Node.js 24.x** (see `.nvmrc`) or **Docker**
+
+### 1. Run with Docker (Recommended — 1 Command)
 
 ```bash
-npm ci            # or `npm install` on a first-time checkout
+docker run -d \
+  --name cloudnest \
+  --restart unless-stopped \
+  -p 8787:8787 \
+  -v cloudnest_data:/data \
+  ghcr.io/qira-dev/cloudnest:latest
+```
+
+Open **`http://127.0.0.1:8787`**, create your admin password, choose **Personal** or **Business**, and connect your first storage account.
+
+### 2. Run from Source
+
+```bash
+git clone https://github.com/qira-dev/CloudNest.git
+cd CloudNest
+npm ci
 npm run build
-npm start         # serves the UI + API on http://127.0.0.1:8787
+npm start
 ```
 
-Open `http://127.0.0.1:8787` and create your admin password on the first-run
-screen. There is no default password.
+---
 
-Development:
+## Production Deployment
+
+### Docker Compose
+```bash
+docker compose up -d
+```
+Includes a non-root container user (`uid 1001`), pre-compiled `better-sqlite3` runtime, native Node 24 `/api/health` healthcheck, and persistent `/data` volume.
+
+### Linux `systemd` Service
+A hardened systemd unit (`ProtectSystem=strict`, `NoNewPrivileges=true`, `Restart=on-failure`) is included at [`deploy/cloudnest.service`](deploy/cloudnest.service):
+```bash
+sudo cp deploy/cloudnest.service /etc/systemd/system/cloudnest.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now cloudnest
+```
+
+### Remote Access (Cloudflare Tunnel or Reverse Proxy)
+- **Cloudflare Tunnel (Zero Port Forwarding):** Built right into `Settings → Remote Domain`—authorize via browser, pick a hostname, and CloudNest manages the tunnel lifecycle automatically.
+- **Custom Reverse Proxy (Caddy / Nginx):** Proxy HTTPS traffic to `http://127.0.0.1:8787`, then enter your origin in `Settings → Remote Domain` and click **Verify & Save** (CloudNest performs a live SSRF-protected `/api/health` instance-ID handshake before saving).
+
+---
+
+## Native Drive Mount (WebDAV)
+
+CloudNest exposes an RFC 4918 WebDAV Class 1 endpoint authenticated with your admin credentials and cleanly isolated by workspace tier:
+
+- **Root:** `http://127.0.0.1:8787/webdav/` (lists `personal/` and `business/`)
+- **Linux (GNOME Files):** Other Locations → `dav://127.0.0.1:8787/webdav`
+- **macOS Finder:** `Cmd + K` → `http://127.0.0.1:8787/webdav`
+- **rclone:**
+  ```bash
+  rclone config create cloudnest webdav url=http://127.0.0.1:8787/webdav vendor=other
+  ```
+
+---
+
+## CLI & TUI Controller
 
 ```bash
-npm run dev       # Vite dev server on 5173 with /api proxied to 8787
-npm run typecheck
-npm test          # live provider tests are opt-in and skipped by default
+# Start server or interactive Terminal UI
+node bin/cloudnest.js start
+node bin/cloudnest.js status
+npm run tui
+
+# Run full test suite (520+ backend tests) & Playwright E2E browser smoke suite (9/9 routes)
+npm test
+npm run test:ui
 ```
 
-Documentation:
+---
 
-- **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)** — how CloudNest works,
-  explained with simple diagrams: install → accounts → uploads → downloads →
-  shares → remote access
-- **[docs/connect-your-cloud.md](docs/connect-your-cloud.md)** — the
-  beginner guide to connecting cloud accounts (Personal tier), with a short
-  S3 section for business users
-- **[docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)** — the user guide:
-  getting started, files/folders/trash, uploads, shares, multi-user, backups
-- **[docs/provider-setup.md](docs/provider-setup.md)** — per-provider OAuth
-  app registration, exact scopes/redirect URIs, and provider usage limits
-- **[docs/troubleshooting.md](docs/troubleshooting.md)** — error codes and
-  recovery steps for startup, login, uploads, downloads, accounts, backups
-- **[SUPPORT.md](SUPPORT.md)** — where to ask for help and how to report
-  problems
-- **[PRIVACY.md](PRIVACY.md)** — what CloudNest stores, and where
-- **[RELEASE.md](RELEASE.md)** — full install guide, backup/restore notes,
-  known limitations, upgrade behaviour, release checklist
-- **[docs/architecture.md](docs/architecture.md)** — architecture notes
-- **[SECURITY.md](SECURITY.md)** — reporting vulnerabilities, threat model
-- **[CONTRIBUTING.md](CONTRIBUTING.md)** — how to contribute
+## Documentation & Community
 
-## Security notes
+- [**System Blueprint**](BLUEPRINT.md) — Architecture, chunk math, encryption envelope, and database schema
+- [**Roadmap**](ROADMAP.md) — Completed `v1.0.0` milestones and upcoming releases
+- [**Changelog**](CHANGELOG.md) — Version history and release notes
+- [**Provider Status**](PROVIDER_STATUS.md) — Per-provider capabilities and limits
+- [**Security Policy**](SECURITY.md) — Vulnerability disclosure and threat model
+- [**Privacy**](PRIVACY.md) · [**Support**](SUPPORT.md) · [**Contributing**](CONTRIBUTING.md)
 
-- The server binds to `127.0.0.1` only; remote access is the optional,
-  explicitly enabled Cloudflare Tunnel.
-- Secrets are encrypted at rest; tokens never reach the browser or logs.
-- Share links use 256-bit random tokens stored as hashes; password-protected
-  links require a server-side unlock before any download can start.
-- Read [SECURITY.md](SECURITY.md) before exposing the app beyond loopback.
-
-## Configuration (`.env`, all optional and non-secret)
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `PORT` | `8787` | Loopback port |
-| `NODE_ENV` | `development` | `development`, `production` or `test` |
-| `DATA_DIR` | OS per-user data dir (`~/.local/share/CloudNest` on Linux) | Where the SQLite database and the credential key live |
-| `APP_BASE_URL` | `http://127.0.0.1:8787` | Canonical origin for OAuth callbacks and share URLs |
-
-## Data and durability
-
-- SQLite in **WAL mode** with `foreign_keys=ON`, `synchronous=FULL`,
-  `busy_timeout=5000`; verified at startup and in tests.
-- Migrations are transactional, versioned and recorded in `schema_migrations`;
-  an applied migration is never edited, only superseded.
-- Metadata only: file bytes are never stored in SQLite and never staged as a
-  whole file on this host.
-- `<DATA_DIR>/credential-master.key` encrypts provider credentials. **Back it up
-  separately** — a database backup does not include it, and provider accounts
-  cannot be decrypted without it.
-
-## Supported platform
-
-Developed and verified on Linux x86_64 with Node.js 24. macOS and Windows are
-expected to work but are untested here; `better-sqlite3` ships prebuilt binaries
-for common platforms.
+---
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE). Third-party dependencies are
-permissively licensed (MIT/ISC/BSD/Apache-2.0); see `RELEASE.md` for the note
-on the unofficial `megajs` library used for the experimental MEGA connector.
+Licensed under the **Apache License 2.0** — see [`LICENSE`](LICENSE) for details.

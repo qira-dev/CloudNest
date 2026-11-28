@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 96" fill="none" role="img" aria-label="CloudNest">
+  <defs>
+    <linearGradient id="cn-grad-dark" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="12" width="72" height="72" rx="18" fill="url(#cn-grad-dark)"/>
+  <path d="M31.5 58.5H57.5C62.7467 58.5 67 54.2467 67 49C67 44.0842 63.2685 40.0402 58.4781 39.5504C57.1187 33.5159 51.7279 29 45.28 29C37.8266 29 31.78 35.0466 31.78 42.5C31.78 42.9317 31.8003 43.3587 31.8399 43.78C27.4342 44.5763 24.09 48.4293 24.09 53.06C24.09 56.0644 26.5256 58.5 29.53 58.5H31.5Z" fill="#FFFFFF"/>
+  <circle cx="45.5" cy="47.5" r="4.5" fill="#4F46E5"/>
+  <text x="98" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="40" font-weight="800" letter-spacing="-0.03em" fill="#F8FAFC">Cloud<tspan fill="#38BDF8">Nest</tspan></text>
+  <text x="100" y="76" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="500" letter-spacing="0.06em" fill="#94A3B8">SELF-HOSTED ZERO-TRUST MULTI-CLOUD STORAGE</text>
+</svg>

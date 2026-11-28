@@ -1,0 +1,19 @@
+name: Feature Request
+description: Propose a new feature or storage provider for CloudNest
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What real-world workflow or limitation does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you expect this feature to work.
+    validations:
+      required: true

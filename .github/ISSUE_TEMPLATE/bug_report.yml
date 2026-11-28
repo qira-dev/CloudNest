@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a reproducible bug in CloudNest
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: CloudNest Version
+      placeholder: "e.g. v1.0.0 (Settings → System)"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment Method
+      options:
+        - Docker / Docker Compose
+        - Source (Node.js 24)
+        - Linux systemd
+        - Behind Cloudflare Tunnel / Reverse Proxy
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear, concise description of the bug and exact steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or diagnostics
+      description: Paste sanitized diagnostics (never include passwords, OAuth tokens, or master keys).
+      render: shell
