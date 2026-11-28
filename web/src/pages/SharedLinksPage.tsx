@@ -253,6 +253,25 @@ export function SharedLinksPage() {
       {notice && <div className="card notice-card" role="status"><p>{notice}</p></div>}
       {error && <div className="card error-card" role="alert"><p>{error}</p></div>}
 
+      <div className="security-summary-strip" aria-label="Share security overview">
+        <div className="security-metric">
+          <span className="muted small">Active links</span>
+          <strong>{links.filter((l) => l.state === 'active').length}</strong>
+        </div>
+        <div className="security-metric">
+          <span className="muted small">Password protected</span>
+          <strong>{links.filter((l) => l.state === 'active' && l.hasPassword).length}</strong>
+        </div>
+        <div className="security-metric">
+          <span className="muted small">Time-limited</span>
+          <strong>{links.filter((l) => l.state === 'active' && Boolean(l.expiresAt)).length}</strong>
+        </div>
+        <div className="security-metric">
+          <span className="muted small">Total downloads</span>
+          <strong>{links.reduce((sum, l) => sum + (l.downloadCount ?? 0), 0)}</strong>
+        </div>
+      </div>
+
       <section className="card">
         <div className="card-head">
           <div>

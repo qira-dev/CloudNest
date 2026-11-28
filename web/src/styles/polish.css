@@ -171,24 +171,164 @@
 }
 
 /* --- Grouped Settings Sidebar Navigation ---------------------------------- */
+.settings-layout {
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 28px;
+}
+
+.settings-tabs {
+  position: sticky;
+  top: 20px;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+  border-radius: 12px;
+  padding: 12px 10px;
+  gap: 4px;
+}
+
 .settings-nav-group {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--cn-border);
 }
 
 .settings-nav-group:last-child {
   margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .settings-nav-group-label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--cn-text-muted);
-  padding: 4px 10px 4px;
+  padding: 4px 10px 6px;
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 8px 10px;
+  min-height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--cn-text-muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.settings-tab:hover {
+  background: var(--cn-surface-muted);
+  color: var(--cn-text);
+}
+
+.settings-tab.active {
+  background: var(--cn-primary-soft);
+  color: var(--cn-primary);
+  font-weight: 600;
+}
+
+/* --- Live Custom Domain Verification & Guide ------------------------------ */
+.domain-verify-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.domain-verify-row input {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+.domain-verify-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-top: 8px;
+  line-height: 1.45;
+}
+
+.domain-verify-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.domain-verify-banner.verified {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: var(--cn-ok, #059669);
+}
+
+.domain-verify-banner.rejected {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--cn-bad, #dc2626);
+}
+
+.domain-guide-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  font-size: 13px;
+}
+
+.domain-guide-box ol {
+  margin: 6px 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.45;
+}
+
+/* --- Upload Pool Pill & Share Security Summary ---------------------------- */
+.upload-pool-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--cn-surface-muted);
+  border: 1px solid var(--cn-border);
+  font-size: 13.5px;
+}
+
+.security-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.security-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--cn-surface);
+  border: 1px solid var(--cn-border);
+}
+
+.security-metric strong {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
 /* --- Command Palette (Ctrl+K / Cmd+K) ------------------------------------- */

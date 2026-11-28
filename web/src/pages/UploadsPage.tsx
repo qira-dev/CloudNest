@@ -777,20 +777,12 @@ export function UploadsPage() {
             <p className="muted small dropzone-hint">{t.uploads.keepHint}</p>
           )}
           <label htmlFor="upload-tier">{t.uploads.tierLabel}</label>
-          {/* The UI mode locks the tier: one option per mode, so the pool can
-              never silently disagree with the chosen mode. */}
-          <select
-            id="upload-tier"
-            value={tier}
-            onChange={(e) => setTier(e.target.value as 'personal' | 'business')}
-            disabled={Boolean(plannedChunks) || Boolean(resumeTarget) || uploading}
-          >
-            {tier === 'personal'
-              ? <option value="personal">{t.uploads.tierPersonal}</option>
-              : <option value="business">{t.uploads.tierBusiness}</option>}
-          </select>
+          <div id="upload-tier" className="upload-pool-pill" role="status">
+            <strong>{tier === 'personal' ? t.uploads.tierPersonal : t.uploads.tierBusiness}</strong>
+            <span className="muted small"> · Controlled by sidebar Personal / Business switch</span>
+          </div>
           <p className="muted small upload-chunk-note">{t.uploads.tierNote}</p>
-          <label htmlFor="upload-chunk-size">{t.uploads.maxChunkSize}</label>
+          <label htmlFor="upload-chunk-size">{t.uploads.maxChunkSize} (split threshold)</label>
           <select
             id="upload-chunk-size"
             value={chunkMiB}
@@ -798,10 +790,12 @@ export function UploadsPage() {
             disabled={Boolean(plannedChunks) || Boolean(resumeTarget) || uploading}
           >
             {CHUNK_SIZES.map((size) => (
-              <option key={size} value={size}>{size} MiB</option>
+              <option key={size} value={size}>{size} MiB max per chunk</option>
             ))}
           </select>
-          <p className="muted small upload-chunk-note">{t.uploads.maxChunkNote}</p>
+          <p className="muted small upload-chunk-note">
+            Files smaller than <strong>{chunkMiB} MiB</strong> upload whole at their exact original size (e.g. a 1 MiB file uploads as 1 MiB — never padded). Larger files are automatically split into {chunkMiB} MiB chunks.
+          </p>
           {/* Roadmap Phase 4 (§4.4): the auto-spread toggle drives the routing
               strategy sent with every plan; continuous sync stays an honest
               placeholder until that separate, later piece of work lands. */}
@@ -831,8 +825,14 @@ export function UploadsPage() {
         {selected && !resumeTarget && (
           <div className="plan-preview">
             <p className="muted small">
-              {t.uploads.planPreview.objects} <strong>{estimatedObjects}</strong>
-              {shortFinalChunk > 0 ? ` ${t.uploads.planPreview.shortFinal}` : ''}
+              {selected.size <= chunkSizeBytes ? (
+                <>Upload plan: <strong>1 whole file ({formatBytes(selected.size)})</strong> — no splitting needed</>
+              ) : (
+                <>
+                  {t.uploads.planPreview.objects} <strong>{estimatedObjects}</strong>
+                  {shortFinalChunk > 0 ? ` (${formatBytes(chunkSizeBytes)} each, final chunk ${formatBytes(shortFinalChunk)})` : ''}
+                </>
+              )}
             </p>
             {estimatedObjects > OBJECT_COUNT_WARN_THRESHOLD && (
               <p className="form-error" role="alert">

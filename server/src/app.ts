@@ -4,6 +4,7 @@ import session from 'express-session';
 import helmet from 'helmet';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { healthRouter } from './routes/health.js';
 import { setupRouter } from './routes/setup.js';
@@ -254,10 +255,11 @@ export function createApp(options: {
   //    `/api/health` is one of the explicitly allow-listed public routes: the
   //    built-in UI polls it for the sidebar's local-server status, and it
   //    exposes nothing beyond the version string.
+  const instanceId = randomUUID();
   app.use(healthRouter(options.appVersion, () => {
     options.db.prepare('SELECT 1').get();
     return true;
-  }));
+  }, instanceId));
   app.use(setupRouter(queries, csrf, () => options.db, tunnelActive));
   // Roadmap Phase 3: user management. The service is shared with the auth
   // router (token claims) and its own admin router below.
@@ -376,7 +378,7 @@ export function createApp(options: {
   };
   app.use(settingsRouter({
     queries, csrf, settings, appVersion: options.appVersion, dataDir: options.dataDir,
-    port: options.port, appBaseUrl: options.appBaseUrl, tunnelStatus: () => tunnel.status(),
+    port: options.port, appBaseUrl: options.appBaseUrl, instanceId, tunnelStatus: () => tunnel.status(),
   }));
   app.use(maintenanceRouter({
     queries, csrf, maintenance, diagnostics, tunnel, dbPath: options.dbPath, counts, tunnelRunning: tunnelActive,

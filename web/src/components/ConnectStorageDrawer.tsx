@@ -20,7 +20,7 @@ const PROVIDER_SUBTITLES: Record<string, string> = {
   onedrive: 'Microsoft OneDrive storage via OAuth',
   pcloud: 'pCloud US / EU storage via OAuth',
   s3: 'Cloudflare R2, Backblaze B2, Wasabi, AWS S3, MinIO',
-  mega: 'Experimental — read-only quota & identity',
+  mega: 'MEGA cloud storage via email & password (Beta — quota & identity)',
 };
 
 export function ConnectStorageDrawer({
@@ -41,7 +41,6 @@ export function ConnectStorageDrawer({
     const tierProviders = providers.filter((p) => (p.id === 's3' ? tier === 'business' : tier === 'personal'));
     return tierProviders.length === 1 ? tierProviders[0]! : null;
   });
-  const [showExperimental, setShowExperimental] = useState(false);
   const [editingKeys, setEditingKeys] = useState(false);
 
   // OAuth app keys
@@ -77,8 +76,6 @@ export function ConnectStorageDrawer({
   }, [onClose, busy]);
 
   const tierProviders = providers.filter((p) => (p.id === 's3' ? tier === 'business' : tier === 'personal'));
-  const mainProviders = tierProviders.filter((p) => !p.experimental);
-  const experimentalProviders = tierProviders.filter((p) => p.experimental);
 
   function selectProvider(p: ProviderInfo) {
     setSelected(p);
@@ -265,7 +262,7 @@ export function ConnectStorageDrawer({
               <p className="muted small" style={{ marginTop: 0 }}>
                 Choose a storage provider to add to your {tier === 'business' ? 'Business' : 'Personal'} pool.
               </p>
-              {mainProviders.map((p) => {
+              {tierProviders.map((p) => {
                 const ready = !p.requiresAppConfig || p.verificationStatus === 'verified' || p.verificationStatus === 'saved';
                 return (
                   <button
@@ -279,42 +276,13 @@ export function ConnectStorageDrawer({
                       <strong>{p.displayName}</strong>
                       <span className="muted small">{PROVIDER_SUBTITLES[p.id] ?? ''}</span>
                     </span>
-                    <Badge tone={ready ? 'ok' : 'muted'}>
-                      {ready ? 'Ready' : '1-time setup'}
+                    <Badge tone={p.experimental ? 'warn' : ready ? 'ok' : 'muted'}>
+                      {p.experimental ? 'Beta' : ready ? 'Ready' : '1-time setup'}
                     </Badge>
                     <ChevronRight size={16} className="muted" aria-hidden="true" />
                   </button>
                 );
               })}
-
-              {experimentalProviders.length > 0 && (
-                <div style={{ marginTop: 14 }}>
-                  <button
-                    type="button"
-                    className="btn-inline small muted"
-                    onClick={() => setShowExperimental((v) => !v)}
-                  >
-                    {showExperimental ? 'Hide experimental providers' : 'Show experimental providers (MEGA)'}
-                  </button>
-                  {showExperimental && experimentalProviders.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className="connect-provider-row"
-                      style={{ marginTop: 8 }}
-                      onClick={() => selectProvider(p)}
-                    >
-                      <ProviderLogo provider={p.id} size={26} />
-                      <span className="connect-provider-info">
-                        <strong>{p.displayName}</strong>
-                        <span className="muted small">{PROVIDER_SUBTITLES[p.id] ?? ''}</span>
-                      </span>
-                      <Badge tone="warn">Experimental</Badge>
-                      <ChevronRight size={16} className="muted" aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           ) : selected.requiresAppConfig ? (
             isOAuthConfigured && !editingKeys ? (

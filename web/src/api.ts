@@ -315,6 +315,7 @@ export const api = {
   // ---- settings, maintenance, tunnel (Step 6 / M12) ----
   getSettings: () => request('GET', '/api/settings'),
   saveSettings: (patch: Record<string, unknown>) => request('PATCH', '/api/settings', patch),
+  verifyDomain: (url: string) => request('POST', '/api/settings/verify-domain', { url }),
   createBackup: () => request('POST', '/api/maintenance/backup'),  listBackups: () => request('GET', '/api/maintenance/backups'),
   verifyBackup: (databasePath: string) => request('POST', '/api/maintenance/verify', { databasePath }),
   restoreBackup: (databasePath: string, targetDir: string, confirmOverwrite = false) =>

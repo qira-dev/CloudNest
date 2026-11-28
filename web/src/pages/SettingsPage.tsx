@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  Activity, AlertCircle, CheckCircle2, CloudCog, Download, Globe,
+  Server, Share2, ShieldCheck, SlidersHorizontal, UploadCloud, Users,
+} from 'lucide-react';
 import { api } from '../api.js';
 import { ChangePasswordPanel } from './AuthPages.js';
 import { UsersPanel } from './UsersPanel.js';
@@ -95,6 +99,9 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
   const [authBusy, setAuthBusy] = useState(false);
   const [dnsResult, setDnsResult] = useState<{ record: string | null; actions: string[] } | null>(null);
   const [theme, setTheme] = useState<Theme>(currentTheme());
+  const [domainDraft, setDomainDraft] = useState('');
+  const [domainVerifying, setDomainVerifying] = useState(false);
+  const [domainVerifyResult, setDomainVerifyResult] = useState<{ verified: boolean; message: string; latencyMs?: number } | null>(null);
 
   const load = useCallback(async () => {
     // FE-04: a network failure must not leave the Settings page on "Loading…"
@@ -105,6 +112,7 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
         setSettings(data.settings);
         setSystem(data.system);
         setTunnel(data.tunnel);
+        setDomainDraft(data.settings['domain.publicBaseUrl'] ?? '');
         if (data.tunnel?.hostname) setTunnelHost(data.tunnel.hostname);
       } else {
         setError(t.settings.errorLoad);
@@ -339,8 +347,23 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
           { label: 'Workspace', keys: ['general', 'upload', 'downloads', 'sharing'] as SectionKey[] },
           { label: 'Cloud & Network', keys: ['domain', 'providerSetup'] as SectionKey[] },
           { label: 'Security & Access', keys: ['users', 'security'] as SectionKey[] },
-          { label: 'Maintenance', keys: ['system', 'diagnostics'] as SectionKey[] },
-        ]).map((group) => (
+          { label: 'System', keys: ['system', 'diagnostics'] as SectionKey[] },
+        ]).map((group) => {
+          const iconFor = (k: SectionKey) => {
+            switch (k) {
+              case 'general': return <SlidersHorizontal size={15} aria-hidden="true" />;
+              case 'upload': return <UploadCloud size={15} aria-hidden="true" />;
+              case 'downloads': return <Download size={15} aria-hidden="true" />;
+              case 'sharing': return <Share2 size={15} aria-hidden="true" />;
+              case 'domain': return <Globe size={15} aria-hidden="true" />;
+              case 'providerSetup': return <CloudCog size={15} aria-hidden="true" />;
+              case 'users': return <Users size={15} aria-hidden="true" />;
+              case 'security': return <ShieldCheck size={15} aria-hidden="true" />;
+              case 'system': return <Server size={15} aria-hidden="true" />;
+              case 'diagnostics': return <Activity size={15} aria-hidden="true" />;
+            }
+          };
+          return (
           <div key={group.label} className="settings-nav-group">
             <span className="settings-nav-group-label">{group.label}</span>
             {group.keys.map((key) => (
@@ -368,11 +391,13 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
                   }
                 }}
               >
-                {key === 'providerSetup' ? t.settings.providerSetup.title : key === 'users' ? t.users.title : t.settings.tab[key]}
+                {iconFor(key)}
+                <span>{key === 'providerSetup' ? t.settings.providerSetup.title : key === 'users' ? t.users.title : t.settings.tab[key]}</span>
               </button>
             ))}
           </div>
-        ))}
+          );
+        })}
       </div>
       </div>
       <div className="settings-content">
@@ -422,16 +447,18 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
         <section className="card">
           <h2>{t.settings.upload.title}</h2>
           <div className="upload-form">
-            <label htmlFor="chunk-size">{t.settings.upload.chunkSize}</label>
+            <label htmlFor="chunk-size">{t.settings.upload.chunkSize} (split threshold)</label>
             <select
               id="chunk-size"
               value={settings['upload.chunkSizeMiB']}
               onChange={(e) => void save({ 'upload.chunkSizeMiB': Number(e.target.value) })}
               disabled={busy}
             >
-              {[8, 16, 32, 64].map((size) => <option key={size} value={size}>{size} MiB</option>)}
+              {[8, 16, 32, 64].map((size) => <option key={size} value={size}>{size} MiB max per chunk</option>)}
             </select>
-            <p className="muted small">{t.settings.upload.chunkNote}</p>
+            <p className="muted small">
+              Files smaller than <strong>{settings['upload.chunkSizeMiB']} MiB</strong> upload whole at their exact size (never padded). Only larger files are split into {settings['upload.chunkSizeMiB']} MiB chunks.
+            </p>
             <label htmlFor="workers">{t.settings.upload.workers}</label>
             <input
               id="workers"
@@ -549,14 +576,83 @@ export function SettingsPage({ onGoToCloudAccounts, initialSection }: { onGoToCl
           <p className="muted small">{tf(t.settings.domain.bind, { mode: system.bindMode, port: system.port })}</p>
           <div className="upload-form">
             <label htmlFor="public-url">{t.settings.domain.publicUrl}</label>
-            <input
-              id="public-url"
-              type="text"
-              placeholder="https://files.example.com"
-              defaultValue={settings['domain.publicBaseUrl'] ?? ''}
-              onBlur={(e) => void save({ 'domain.publicBaseUrl': e.target.value || null })}
-              disabled={busy}
-            />
+            <div className="domain-verify-row">
+              <input
+                id="public-url"
+                type="url"
+                placeholder="https://files.yourdomain.com"
+                value={domainDraft}
+                onChange={(e) => {
+                  setDomainDraft(e.target.value);
+                  setDomainVerifyResult(null);
+                }}
+                disabled={busy || domainVerifying}
+              />
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={busy || domainVerifying || !domainDraft.trim()}
+                onClick={async () => {
+                  setDomainVerifying(true);
+                  setDomainVerifyResult(null);
+                  setError(null);
+                  setNotice(null);
+                  try {
+                    const res = await api.verifyDomain(domainDraft.trim());
+                    const data = (res.data ?? {}) as { verified?: boolean; normalizedUrl?: string; message?: string; latencyMs?: number };
+                    if (res.status === 200 && data.verified && data.normalizedUrl) {
+                      setDomainVerifyResult({ verified: true, message: data.message ?? 'Domain verified.', latencyMs: data.latencyMs });
+                      setDomainDraft(data.normalizedUrl);
+                      await save({ 'domain.publicBaseUrl': data.normalizedUrl });
+                    } else {
+                      setDomainVerifyResult({
+                        verified: false,
+                        message: data.message ?? 'Domain could not be verified. It must route to this CloudNest server.',
+                      });
+                    }
+                  } catch {
+                    setDomainVerifyResult({ verified: false, message: 'Network error while verifying domain.' });
+                  } finally {
+                    setDomainVerifying(false);
+                  }
+                }}
+              >
+                {domainVerifying ? 'Verifying…' : 'Verify & Save'}
+              </button>
+              {settings['domain.publicBaseUrl'] && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy || domainVerifying}
+                  onClick={async () => {
+                    setDomainDraft('');
+                    setDomainVerifyResult(null);
+                    await save({ 'domain.publicBaseUrl': null });
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {domainVerifyResult && (
+              <div
+                className={`domain-verify-banner ${domainVerifyResult.verified ? 'verified' : 'rejected'}`}
+                role={domainVerifyResult.verified ? 'status' : 'alert'}
+              >
+                {domainVerifyResult.verified
+                  ? <CheckCircle2 size={16} aria-hidden="true" />
+                  : <AlertCircle size={16} aria-hidden="true" />}
+                <span>{domainVerifyResult.message}</span>
+              </div>
+            )}
+            <div className="domain-guide-box">
+              <strong>How custom domains actually work in CloudNest:</strong>
+              <ol className="muted small">
+                <li><strong>Option A (Easiest — Cloudflare Tunnel below):</strong> Authorize Cloudflare and enter your hostname; CloudNest creates the tunnel &amp; HTTPS route automatically without opening router ports.</li>
+                <li><strong>Option B (Your own Reverse Proxy):</strong> Point a DNS A/CNAME record to this machine and proxy HTTPS traffic via Caddy or Nginx to <code>http://127.0.0.1:{system.port}</code>, then click <strong>Verify &amp; Save</strong> above.</li>
+                <li><strong>Strict verification:</strong> CloudNest probes <code>/api/health</code> with a live instance check — unrelated domains (like <code>google.com</code>) are automatically rejected and never saved.</li>
+              </ol>
+            </div>
           </div>
           <h3>{t.settings.domain.tunnelTitle}</h3>
           <p className="muted small">
