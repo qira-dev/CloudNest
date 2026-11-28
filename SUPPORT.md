@@ -24,7 +24,7 @@ Most setup and operations questions are answered in the repository docs:
 ## 2. Report a problem on GitHub Issues
 
 Open an issue at
-[github.com/cloudnest-open/CloudNest/issues](https://github.com/cloudnest-open/CloudNest/issues)
+[github.com/qira-dev/CloudNest/issues](https://github.com/qira-dev/CloudNest/issues)
 for bugs and feature requests. Include:
 
 - the CloudNest version (Settings → System shows `appVersion`)

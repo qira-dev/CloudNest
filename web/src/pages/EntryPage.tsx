@@ -28,10 +28,10 @@ import { applyTheme, currentTheme, type Theme } from '../theme.js';
 
 // The product's public surfaces live in this GitHub repository and are
 // rendered by GitHub itself; these links open them, never an external service.
-const REPO_URL = 'https://github.com/cloudnest-open/CloudNest';
-const DOCS_URL = 'https://github.com/cloudnest-open/CloudNest/blob/main/docs/DOCUMENTATION.md';
-const SUPPORT_URL = 'https://github.com/cloudnest-open/CloudNest/blob/main/SUPPORT.md';
-const PRIVACY_URL = 'https://github.com/cloudnest-open/CloudNest/blob/main/PRIVACY.md';
+const REPO_URL = 'https://github.com/qira-dev/CloudNest';
+const DOCS_URL = 'https://github.com/qira-dev/CloudNest/blob/main/docs/DOCUMENTATION.md';
+const SUPPORT_URL = 'https://github.com/qira-dev/CloudNest/blob/main/SUPPORT.md';
+const PRIVACY_URL = 'https://github.com/qira-dev/CloudNest/blob/main/PRIVACY.md';
 
 /** The approved CloudNest cloud mark, reused from the app's sidebar brand. */
 export function BrandLockup({ markSize, className }: { markSize: number; className: string }) {

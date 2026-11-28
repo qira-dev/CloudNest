@@ -50,7 +50,7 @@ ${C.bold}START FLAGS:${C.reset}
   ${C.cyan}-d, --daemon${C.reset}         Run server in background as a system daemon
   ${C.cyan}-p, --port <port>${C.reset}    Specify HTTP port (default: 8787)
 
-${C.dim}Documentation: https://github.com/cloudnest-open/CloudNest${C.reset}
+${C.dim}Documentation: https://github.com/qira-dev/CloudNest${C.reset}
 `);
 }
 
