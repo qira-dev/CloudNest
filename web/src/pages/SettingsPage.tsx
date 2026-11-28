@@ -958,6 +958,7 @@ export function SettingsPage({
             {backups.length === 0 ? (
               <p className="muted">{t.settings.backup.none}</p>
             ) : (
+              <div className="table-scroll-container">
               <table className="accounts-table">
                 <thead><tr><th>{t.settings.backup.created_}</th><th>{t.settings.backup.size}</th><th>{t.settings.backup.version}</th><th>{t.settings.backup.actions}</th></tr></thead>
                 <tbody>
@@ -991,6 +992,7 @@ export function SettingsPage({
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
             {restoreSource && (
               <div className="upload-form" style={{ marginTop: 12 }} role="group" aria-label={t.settings.restore.groupAria}>

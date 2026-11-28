@@ -1199,6 +1199,27 @@ const M0022_FILE_VERSIONS: Migration = {
   },
 };
 
+const M0023_PERF_INDEXES: Migration = {
+  version: 23,
+  name: '0023-perf-indexes',
+  up(db) {
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_chunk_placements_account_active
+        ON chunk_placements(provider_account_id, is_active);
+      CREATE INDEX IF NOT EXISTS idx_transfer_jobs_file_type
+        ON transfer_jobs(file_id, job_type);
+      CREATE INDEX IF NOT EXISTS idx_upload_attempts_state
+        ON upload_attempts(state);
+      CREATE INDEX IF NOT EXISTS idx_files_user_tier_active
+        ON files(user_id, tier, trashed_at, created_at);
+      CREATE INDEX IF NOT EXISTS idx_deletion_attempts_file
+        ON deletion_attempts(file_id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_file_versions_unique
+        ON file_versions(file_id, version_number);
+    `);
+  },
+};
+
 export const allMigrations: readonly Migration[] = [
   M0001_INFRASTRUCTURE,
   M0002_CORE_METADATA_SCHEMA,
@@ -1222,4 +1243,5 @@ export const allMigrations: readonly Migration[] = [
   M0020_ADMIN_USERNAME_FREE,
   M0021_CHUNK_ENCRYPTION,
   M0022_FILE_VERSIONS,
+  M0023_PERF_INDEXES,
 ];

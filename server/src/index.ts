@@ -82,6 +82,9 @@ const scheduler = createBackgroundScheduler({
   store: app.get('credentialsStore') as import('./providers/credentials-store.js').CredentialsStore | undefined,
   metrics: app.get('providerMetrics') as import('./metrics/provider-metrics.js').ProviderMetrics | undefined,
   autoBackup: app.get('autoBackup') as (() => { directory: string }) | undefined,
+  scrubber: app.get('scrubber') as import('./maintenance/scrubber-service.js').ScrubberService | undefined,
+  alerts: app.get('alerts') as import('./alerts/alert-service.js').AlertService | undefined,
+  settings: app.get('settings') as import('./settings/settings-service.js').SettingsService | undefined,
 });
 void scheduler.runAllOnce();
 scheduler.start();

@@ -46,6 +46,14 @@ export function authRouter(
     keyGenerator: makeLimiterKey(tunnelRunning),
     message: { error: 'Too many attempts. Try again later.' },
   });
+  const credentialChangeLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: makeLimiterKey(tunnelRunning),
+    message: { error: 'Too many credential change attempts. Try again later.' },
+  });
 
   router.get('/api/auth/csrf-token', (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -158,7 +166,7 @@ export function authRouter(
     });
   });
 
-  router.post('/api/auth/change-password', csrf.doubleCsrfProtection, async (req, res, next) => {
+  router.post('/api/auth/change-password', credentialChangeLimiter, csrf.doubleCsrfProtection, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     try {
       const body = (req.body ?? {}) as { currentPassword?: unknown; newPassword?: unknown; confirmNew?: unknown };
@@ -257,7 +265,7 @@ export function authRouter(
   // unlike a password change no logout is forced. Members are refused: the
   // owner asked for the admin's rename only, member self-rename stays an open
   // decision.
-  router.post('/api/auth/change-username', csrf.doubleCsrfProtection, async (req, res, next) => {
+  router.post('/api/auth/change-username', credentialChangeLimiter, csrf.doubleCsrfProtection, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     try {
       const principal = resolvePrincipal(req, queries);

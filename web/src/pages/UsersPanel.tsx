@@ -213,6 +213,7 @@ export function UsersPanel() {
       {users.length === 0 ? (
         <EmptyState title={t.users.empty.title} body={t.users.empty.body} />
       ) : (
+        <div className="table-scroll-container">
         <table className="accounts-table users-table">
           <thead>
             <tr>
@@ -288,6 +289,7 @@ export function UsersPanel() {
             })}
           </tbody>
         </table>
+        </div>
       )}
 
       {inviteOpen && (

@@ -87,6 +87,17 @@ export function FilesPage({ initialSearch = '', onGoToCloudAccounts, onGoToUploa
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
+
+  useEffect(() => {
+    setCurrentFolder(null);
+    setBreadcrumb([]);
+    setPage(0);
+    setDetail(null);
+  }, [tier]);
+
+  useEffect(() => {
+    setDetail((prev) => (prev ? (files.find((f) => f.id === prev.id) ?? prev) : null));
+  }, [files]);
   const [folderError, setFolderError] = useState<string | null>(null);
   const [renameFolderTarget, setRenameFolderTarget] = useState<FolderView | null>(null);
   const [renameFolderName, setRenameFolderName] = useState('');

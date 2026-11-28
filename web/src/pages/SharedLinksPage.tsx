@@ -62,6 +62,11 @@ export function SharedLinksPage() {
   const [busy, setBusy] = useState(false);
   const [linkBusyId, setLinkBusyId] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelected([]);
+    setFilePage(0);
+  }, [tier]);
+
   const shareStateLabel = (state: string): string =>
     (t.states.share as Record<string, string | undefined>)[state] ?? state;
 

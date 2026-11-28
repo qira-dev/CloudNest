@@ -236,6 +236,20 @@ export function AlertsConfigCard({
   const [testing, setTesting] = useState(false);
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  useEffect(() => {
+    setWebhook(settings['alerts.webhookUrl'] ?? '');
+    setDiscord(settings['alerts.discordWebhookUrl'] ?? '');
+    setTgToken(settings['alerts.telegramBotToken'] ?? '');
+    setTgChat(settings['alerts.telegramChatId'] ?? '');
+    setThreshold(String(settings['alerts.quotaThresholdPct'] ?? 90));
+  }, [
+    settings['alerts.webhookUrl'],
+    settings['alerts.discordWebhookUrl'],
+    settings['alerts.telegramBotToken'],
+    settings['alerts.telegramChatId'],
+    settings['alerts.quotaThresholdPct'],
+  ]);
+
   async function saveAlerts() {
     await onSave({
       'alerts.webhookUrl': webhook.trim() || null,

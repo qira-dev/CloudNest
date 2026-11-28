@@ -38,6 +38,9 @@ export interface BackgroundSchedulerDeps {
   metrics?: ProviderMetrics;
   /** Phase A: optional daily automated SQLite backup with bounded retention. */
   autoBackup?: () => { directory: string };
+  scrubber?: import('../maintenance/scrubber-service.js').ScrubberService;
+  alerts?: import('../alerts/alert-service.js').AlertService;
+  settings?: import('../settings/settings-service.js').SettingsService;
 }
 
 export const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // hourly, like the original sweep
@@ -115,8 +118,48 @@ export function createBackgroundScheduler(deps: BackgroundSchedulerDeps): {
         `[cloudnest] quota refresh: ${results.length - failed}/${results.length} account(s) refreshed` +
         (failed > 0 ? `, ${failed} unavailable (recorded, retryable)` : ''),
       );
+      if (deps.alerts && deps.settings) {
+        const thresholdPct = deps.settings.get('alerts.quotaThresholdPct');
+        const refreshed = deps.accounts.list();
+        for (const acc of refreshed) {
+          if (acc.status !== 'connected' || !acc.quota_total_bytes || acc.quota_total_bytes <= 0 || acc.used_bytes === null) {
+            continue;
+          }
+          const pct = Math.round((acc.used_bytes / acc.quota_total_bytes) * 100);
+          if (pct >= thresholdPct) {
+            void deps.alerts.dispatch({
+              event: 'quota_threshold',
+              severity: pct >= 95 ? 'critical' : 'warning',
+              title: `Storage Quota Warning: ${acc.display_label} (${pct}% full)`,
+              message: `${acc.provider} account "${acc.display_label}" is at ${pct}% capacity (threshold: ${thresholdPct}%).`,
+            });
+          }
+        }
+      }
     } catch {
       // a failed batch refresh changes no auth state; the next tick tries again
+    }
+  }
+
+  function scrubTick(): void {
+    if (!deps.scrubber) return;
+    try {
+      const report = deps.scrubber.runScrub({ autoHeal: true });
+      if (report.healedChunks > 0 || report.atRiskChunks > 0) {
+        console.log(
+          `[cloudnest] scrub: ${report.healthyChunks}/${report.chunksScanned} healthy, ${report.healedChunks} healed, ${report.atRiskChunks} at-risk`,
+        );
+      }
+      if (report.atRiskChunks > 0 && deps.alerts) {
+        void deps.alerts.dispatch({
+          event: 'scrub_at_risk',
+          severity: 'critical',
+          title: `Integrity Scrub Alert: ${report.atRiskChunks} chunk(s) at risk`,
+          message: `Periodic scrub scanned ${report.filesScanned} files (${report.chunksScanned} chunks). ${report.healedChunks} auto-healed, ${report.atRiskChunks} remain at risk.`,
+        });
+      }
+    } catch {
+      // best-effort; never crash the scheduler
     }
   }
 
@@ -152,8 +195,15 @@ export function createBackgroundScheduler(deps: BackgroundSchedulerDeps): {
     try {
       const result = deps.autoBackup();
       console.log(`[cloudnest] auto-backup created: ${result.directory}`);
-    } catch {
-      // automated backup is best-effort; never crash the scheduler
+    } catch (err) {
+      if (deps.alerts) {
+        void deps.alerts.dispatch({
+          event: 'auto_backup_failed',
+          severity: 'critical',
+          title: 'Automated Database Backup Failed',
+          message: err instanceof Error ? err.message : 'Daily SQLite auto-backup failed.',
+        });
+      }
     }
   }
 
@@ -167,7 +217,7 @@ export function createBackgroundScheduler(deps: BackgroundSchedulerDeps): {
     }, CLEANUP_INTERVAL_MS);
     cleanupTimer.unref();
     quotaTimer = setInterval(() => {
-      void refreshQuotas();
+      void refreshQuotas().finally(() => scrubTick());
     }, QUOTA_REFRESH_INTERVAL_MS);
     quotaTimer.unref();
     if (deps.autoBackup) {
