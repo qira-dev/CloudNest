@@ -186,7 +186,8 @@ export class UserService {
     const passwordHash = await hashPassword(password);
     const now = new Date().toISOString();
     const txn = this.db.transaction(() => {
-      this.q.deleteToken.run(tokenRow.token_hash);
+      // Invalidate ALL pending invite/reset tokens for this user so older links cannot hijack the account later
+      this.q.deleteTokensForUser.run(user.id);
       this.q.setUserPassword.run({
         id: user.id,
         password_hash: passwordHash,

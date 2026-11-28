@@ -160,7 +160,7 @@ export interface UserInfo {
 export const api = {
   setupStatus: () => request('GET', '/api/setup/status'),
   me: () => request('GET', '/api/auth/me'),
-  setup: (password: string) => request('POST', '/api/setup', { password, confirm: password }),
+  setup: (password: string, confirm?: string) => request('POST', '/api/setup', { password, confirm: confirm ?? password }),
   /** The username field accepts the built-in admin's name OR a member's email. */
   login: (username: string, password: string) => request('POST', '/api/auth/login', { username, password }),
   logout: () => request('POST', '/api/auth/logout'),

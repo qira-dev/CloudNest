@@ -3,7 +3,7 @@
  * CloudNest Unified CLI & TUI Controller
  * Global CLI command: `cloudnest`
  */
-import { spawn, execSync } from 'child_process';
+import { spawn, execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -73,8 +73,10 @@ async function checkHealth(port = 8787) {
 }
 
 function findPid(port = 8787) {
+  const portNum = Number(port);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
   try {
-    const out = execSync(`lsof -t -i :${port}`, { stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim();
+    const out = execFileSync('lsof', ['-t', '-i', `:${portNum}`], { stdio: ['pipe', 'pipe', 'ignore'] }).toString().trim();
     if (out) {
       const pids = out.split('\n').filter(Boolean);
       return pids[0] || null;

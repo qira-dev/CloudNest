@@ -20,8 +20,8 @@ export const ONEDRIVE_ROOT_NAME = 'CloudNest Data';
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 /** Microsoft Graph simple-upload (PUT .../content) official hard limit (4 MiB). */
 export const SIMPLE_UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
-/** Maximum logical chunk object supported per upload call (64 MiB). */
-export const SINGLE_REQUEST_MAX_BYTES = 64 * 1024 * 1024;
+/** Maximum logical chunk object supported per upload call (64 MiB + encrypted envelope overhead). */
+export const SINGLE_REQUEST_MAX_BYTES = 64 * 1024 * 1024 + 64;
 /** Graph upload-session fragment size: 10 MiB (exact multiple of required 320 KiB). */
 const SESSION_SLICE_BYTES = 32 * 320 * 1024;
 export const VALID_AUTHORITIES = new Set(['common', 'consumers', 'organizations']);
@@ -83,12 +83,12 @@ export function mapGraphError(status: number, payload: unknown, retryAfter?: str
   if (retryAfter || status === 429 || code === 'activitylimitreached' || code === 'toomanyrequests') {
     return new ProviderError('provider_rate_limited', 429);
   }
-  if (status === 403) return new ProviderError('needs_reauth', 403);
-  if (status === 404 || code === 'itemnotfound') return new ProviderError('provider_object_missing', 404);
-  if (status === 409 || code === 'namealreadyexists') return new ProviderError('provider_object_conflict', 409);
   if (status === 507 || code === 'quotalimitreached' || code === 'storagelimitreached') {
     return new ProviderError('provider_no_space', 507);
   }
+  if (status === 403) return new ProviderError('needs_reauth', 403);
+  if (status === 404 || code === 'itemnotfound') return new ProviderError('provider_object_missing', 404);
+  if (status === 409 || code === 'namealreadyexists') return new ProviderError('provider_object_conflict', 409);
   if (status >= 500) return new ProviderError('provider_unavailable', 502);
   return new ProviderError('provider_unavailable', 502);
 }

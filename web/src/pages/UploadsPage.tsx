@@ -119,9 +119,10 @@ export function UploadsPage() {
    * Metadata-only plan; no file bytes are sent in this step. The queue runner
    * passes an explicit target so a state update can never race the upload.
    */
-  async function createPlan(target?: { file: File; parentId: string | null }): Promise<{ ok: boolean; jobId: string | null; code?: string }> {
+  async function createPlan(target?: { file?: File; parentId?: string | null; chunkSizeMiB?: number }): Promise<{ ok: boolean; jobId: string | null; code?: string }> {
     const file = target?.file ?? selected;
     if (!file) return { ok: false, jobId: null };
+    const effectiveChunkMiB = target?.chunkSizeMiB ?? chunkMiB;
     setBusy(true);
     setError(null);
     setErrorCode(null);
@@ -134,7 +135,7 @@ export function UploadsPage() {
         {
           originalName: file.name,
           sizeBytes: file.size,
-          chunkSizeMiB: chunkMiB,
+          chunkSizeMiB: effectiveChunkMiB,
           mimeType: file.type || null,
           tier,
           // Roadmap Phase 4: the auto-spread toggle picks the routing strategy
@@ -181,9 +182,10 @@ export function UploadsPage() {
   /** §7.1(5): apply the suggested size for THIS upload only — nothing is persisted. */
   function applySuggestedChunk(): void {
     if (!suggestedChunkMiB || !selected) return;
-    setChunkMiB(suggestedChunkMiB);
+    const nextMiB = suggestedChunkMiB;
+    setChunkMiB(nextMiB);
     setSuggestedChunkMiB(null);
-    void createPlan();
+    void createPlan({ chunkSizeMiB: nextMiB });
   }
 
   /** Real progress straight from the durable job row. */
@@ -555,13 +557,24 @@ export function UploadsPage() {
         continue;
       }
       const res = await api.createFolder(segment, parent, tier);
-      if (res.status !== 201) {
-        const code = ((res.data ?? {}) as { code?: string }).code ?? 'unknown';
-        throw new Error(code);
+      if (res.status === 201) {
+        const folder = (res.data as { folder: { id: string } }).folder;
+        folderCacheRef.current.set(pathSoFar, folder.id);
+        parent = folder.id;
+        continue;
       }
-      const folder = (res.data as { folder: { id: string } }).folder;
-      folderCacheRef.current.set(pathSoFar, folder.id);
-      parent = folder.id;
+      if (res.status === 409) {
+        const listRes = await api.folderChildren(parent ?? 'root', tier);
+        const folders = listRes.status === 200 ? ((listRes.data as { folders?: Array<{ id: string; name: string }> }).folders ?? []) : [];
+        const hit = folders.find((f) => f.name.toLowerCase() === segment.toLowerCase());
+        if (hit) {
+          folderCacheRef.current.set(pathSoFar, hit.id);
+          parent = hit.id;
+          continue;
+        }
+      }
+      const code = ((res.data ?? {}) as { code?: string }).code ?? 'unknown';
+      throw new Error(code);
     }
     return parent;
   }

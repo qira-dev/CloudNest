@@ -249,7 +249,9 @@ export class MaintenanceService {
       // a chunk with no active placement cannot be reconstructed
       const orphaned = (handle.prepare(
         `SELECT COUNT(*) AS n FROM file_chunks c
-         WHERE NOT EXISTS (SELECT 1 FROM chunk_placements p WHERE p.chunk_id = c.id AND p.is_active = 1)`,
+         JOIN files f ON f.id = c.file_id
+         WHERE f.state <> 'deleted'
+           AND NOT EXISTS (SELECT 1 FROM chunk_placements p WHERE p.chunk_id = c.id AND p.is_active = 1)`,
       ).get() as { n: number }).n;
       return {
         readable: true,

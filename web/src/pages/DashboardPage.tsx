@@ -545,10 +545,10 @@ export function DashboardPage({ onNavigate, isMember = false }: { onNavigate: (p
             </section>
           ) : (
             <div className="provider-grid">
-              {slots.map((slot) => {
+              {slots.map((slot, idx) => {
                 const known = slot.usedBytes !== null && slot.totalBytes !== null && slot.totalBytes > 0;
                 return (
-                  <section className="provider-card" key={slot.provider}>
+                  <section className="provider-card" key={`${slot.provider}-${slot.label}-${idx}`}>
                     <div className="provider-card-head">
                       <span className="provider-id">
                         <ProviderLogo provider={slot.provider} size={24} />

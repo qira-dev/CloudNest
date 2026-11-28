@@ -481,7 +481,7 @@ export function CloudAccountsPage({ onGoToSettings }: { onGoToSettings: () => vo
           }}
           onOAuthStarted={(p, authorizeUrl) => {
             setError(null);
-            const baseline = accounts.length;
+            const baseline = accounts.filter((a) => a.provider === p.id).length;
             const win = window.open(authorizeUrl, '_blank', 'noopener,noreferrer');
             if (win) {
               setOauthWait({ providerId: p.id, providerName: p.displayName, accountId: null, baseline, deadline: Date.now() + 180_000 });

@@ -352,10 +352,16 @@ export function SettingsPage({
 
       <div className="settings-layout">
       <div className="settings-nav">
+      {(() => {
+        const visibleKeys: SectionKey[] = activeMode === 'business'
+          ? SECTION_KEYS
+          : SECTION_KEYS.filter((k) => k !== 'users');
+        return (
+          <>
       <label className="settings-mobile-select">
         <span className="sr-only">{t.settings.tabsAria}</span>
-        <select value={section} onChange={(e) => setSection(e.target.value as SectionKey)}>
-          {SECTION_KEYS.map((key) => (
+        <select value={visibleKeys.includes(section) ? section : 'general'} onChange={(e) => setSection(e.target.value as SectionKey)}>
+          {visibleKeys.map((key) => (
             <option key={key} value={key}>{key === 'providerSetup' ? t.settings.providerSetup.title : key === 'users' ? t.users.title : t.settings.tab[key]}</option>
           ))}
         </select>
@@ -399,16 +405,16 @@ export function SettingsPage({
                 className={`tab settings-tab${section === key ? ' active' : ''}`}
                 onClick={() => setSection(key)}
                 onKeyDown={(e) => {
-                  const idx = SECTION_KEYS.findIndex((x) => x === key);
+                  const idx = visibleKeys.findIndex((x) => x === key);
                   let next: number | null = null;
-                  if (e.key === 'ArrowDown') next = (idx + 1) % SECTION_KEYS.length;
-                  else if (e.key === 'ArrowUp') next = (idx - 1 + SECTION_KEYS.length) % SECTION_KEYS.length;
+                  if (e.key === 'ArrowDown') next = (idx + 1) % visibleKeys.length;
+                  else if (e.key === 'ArrowUp') next = (idx - 1 + visibleKeys.length) % visibleKeys.length;
                   else if (e.key === 'Home') next = 0;
-                  else if (e.key === 'End') next = SECTION_KEYS.length - 1;
+                  else if (e.key === 'End') next = visibleKeys.length - 1;
                   if (next !== null) {
                     e.preventDefault();
-                    setSection(SECTION_KEYS[next]!);
-                    document.getElementById(`settings-tab-${SECTION_KEYS[next]!}`)?.focus();
+                    setSection(visibleKeys[next]!);
+                    document.getElementById(`settings-tab-${visibleKeys[next]!}`)?.focus();
                   }
                 }}
               >
@@ -420,6 +426,9 @@ export function SettingsPage({
           );
         })}
       </div>
+          </>
+        );
+      })()}
       </div>
       <div className="settings-content">
 

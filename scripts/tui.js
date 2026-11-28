@@ -313,9 +313,22 @@ class CloudNestEnterpriseTui {
         this.statusMessage = 'Database connection unavailable.';
       } else {
         try {
+          db.pragma('foreign_keys = ON');
+          const purge = db.transaction(() => {
+            const staleIds = db
+              .prepare("SELECT id FROM transfer_jobs WHERE state IN ('completed', 'cancelled') AND updated_at < datetime('now', '-7 days')")
+              .all()
+              .map((r) => r.id);
+            for (const id of staleIds) {
+              db.prepare('DELETE FROM upload_attempts WHERE job_id = ?').run(id);
+              db.prepare('DELETE FROM upload_chunk_allocations WHERE job_id = ?').run(id);
+              db.prepare('DELETE FROM deletion_attempts WHERE job_id = ?').run(id);
+              db.prepare('DELETE FROM transfer_jobs WHERE id = ?').run(id);
+            }
+          });
+          purge();
           db.exec('VACUUM;');
-          db.prepare("DELETE FROM transfer_jobs WHERE state IN ('completed', 'cancelled') AND updated_at < datetime('now', '-7 days')").run();
-          this.statusMessage = 'Database VACUUM completed and stale transfer records purged.';
+          this.statusMessage = 'Database VACUUM completed and stale transfer records purged safely.';
         } catch (e) {
           this.statusMessage = `Maintenance error: ${e.message}`;
         } finally {

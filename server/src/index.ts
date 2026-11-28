@@ -99,6 +99,11 @@ function shutdown(signal: string): void {
   // stop the connector this process owns and remove the runtime token file
   const tunnel = app.get('tunnel') as { stop: () => unknown } | undefined;
   try {
+    scheduler.stop();
+  } catch {
+    // ignore scheduler stop failure during shutdown
+  }
+  try {
     tunnel?.stop();
   } catch {
     // a failed tunnel stop must not prevent the database from closing cleanly
@@ -112,6 +117,7 @@ function shutdown(signal: string): void {
     }
     process.exit(0);
   });
+  server.closeIdleConnections?.();
   // hard exit if graceful close hangs
   setTimeout(() => process.exit(1), 5000).unref();
 }

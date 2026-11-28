@@ -16,8 +16,8 @@ import { ProviderError, type ProviderCredentialBundle, type DecryptedProviderApp
 
 /** App-folder style root inside the Dropbox app's own space. */
 export const DROPBOX_ROOT_PATH = '/CloudNest Data — do not rename delete';
-/** Dropbox single-request uploads accept at most 150 MB; V1 chunks are <= 64 MiB. */
-export const SINGLE_REQUEST_MAX_BYTES = 64 * 1024 * 1024;
+/** Dropbox single-request uploads accept at most 150 MB; V1 chunks are <= 64 MiB + encrypted envelope overhead. */
+export const SINGLE_REQUEST_MAX_BYTES = 64 * 1024 * 1024 + 64;
 
 const UPLOAD_URL = 'https://content.dropboxapi.com/2/files/upload';
 const API_URL = 'https://api.dropboxapi.com/2';
@@ -48,11 +48,12 @@ async function ensureFresh(
       client_id: appConfig.clientId,
       client_secret: appConfig.clientSecret,
     }).toString(),
-  })) as { access_token?: string; expires_in?: number };
+  })) as { access_token?: string; refresh_token?: string; expires_in?: number };
   if (!tokenRes?.access_token) throw new ProviderError('needs_reauth', 401);
   return {
     ...bundle,
     accessToken: tokenRes.access_token,
+    refreshToken: tokenRes.refresh_token ?? bundle.refreshToken,
     accessTokenExpiresAtMs: Date.now() + Number(tokenRes.expires_in ?? 14400) * 1000,
   };
 }

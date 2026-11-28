@@ -180,7 +180,8 @@ export function DownloadsPage() {
         } catch (err) {
           const name2 = (err as { name?: string }).name;
           if (name2 === 'AbortError') {
-            // the user dismissed the save dialog: nothing to do
+            // the user dismissed the save dialog: abort the open server stream too
+            try { await res.body?.cancel(); } catch { /* ignore */ }
             setNotice(t.downloads.cancelled);
             return;
           }
@@ -189,8 +190,9 @@ export function DownloadsPage() {
         }
       }
 
-      // Native fallback: stream directly through the browser without buffering
-      // the whole file into tab RAM, preventing Out-Of-Memory crashes on large files.
+      // Cancel the preflight fetch stream before triggering native anchor download
+      // so we never hold two simultaneous server-side download jobs open.
+      try { await res.body?.cancel(); } catch { /* ignore */ }
       const anchor = document.createElement('a');
       anchor.href = api.downloadUrl(file.id);
       anchor.download = name;

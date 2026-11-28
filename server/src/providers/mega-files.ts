@@ -92,10 +92,15 @@ export function mapMegaError(err: unknown): ProviderError {
 }
 
 function withTimeout<T>(promise: Promise<T>, ms = OPERATION_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,
-    new Promise<T>((_, reject) => setTimeout(() => reject(new ProviderError('provider_unavailable', 504)), ms)),
-  ]);
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new ProviderError('provider_unavailable', 504)), ms);
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
 }
 
 /**
@@ -169,8 +174,9 @@ async function uploadObjectStreamImpl(
   _appConfig?: DecryptedProviderAppConfig,
 ): Promise<RemoteObjectRef> {
   if (!isMegaBundle(bundle)) throw new ProviderError('identity_validation_failed', 400);
-  const { rootId, objectKey, readable, sizeBytes } = params;
+  const { rootId, objectKey, readable, sizeBytes, signal } = params;
   if (sizeBytes <= 0) throw new ProviderError('provider_unavailable', 400);
+  if (signal?.aborted) throw new ProviderError('upload_aborted', 499);
   const name = safeSegment(objectKey);
 
   return withTemporaryStorage(bundle, async (storage) => {
@@ -188,12 +194,22 @@ async function uploadObjectStreamImpl(
     );
     const nodeId = await withTimeout(
       new Promise<string>((resolve, reject) => {
+        const onAbort = () => {
+          try { (readable as Readable).destroy(); } catch { /* ignore */ }
+          try { void storage.close(); } catch { /* ignore */ }
+          reject(new ProviderError('upload_aborted', 499));
+        };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
         upload.once('complete', (...args: unknown[]) => {
+          if (signal) signal.removeEventListener('abort', onAbort);
           const file = args[0] as MegaFileLike | undefined;
           const id = file?.nodeId ?? (args[1] as string | undefined);
           resolve(id ?? '');
         });
-        upload.once('error', (err: unknown) => reject(mapMegaError(err)));
+        upload.once('error', (err: unknown) => {
+          if (signal) signal.removeEventListener('abort', onAbort);
+          reject(mapMegaError(err));
+        });
       }),
       UPLOAD_TIMEOUT_MS,
     );
@@ -251,7 +267,7 @@ async function deleteAppObjectImpl(
     if (!folder) return { deleted: true }; // nothing to clean
     const target = (folder.children ?? []).find((child) => !child.directory && child.nodeId === remoteObjectId);
     if (!target) return { deleted: true }; // already gone is a successful cleanup
-    await withTimeout(Promise.resolve(target.delete(false)));
+    await withTimeout(Promise.resolve(target.delete(true)));
     return { deleted: true };
   });
 }

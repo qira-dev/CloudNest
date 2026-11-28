@@ -482,6 +482,12 @@ export function uploadsRouter(deps: {
         if (!allocation) throw new UploadError('invalid_upload_metadata', 400);
         const accountRow = deps.uploads.getAccountForUpload(allocation.provider_account_id);
         if (!accountRow) throw new UploadError('account_needs_reauth', 409);
+        // Check proxy fallback BEFORE creating a durable attempt row so proxy/encrypted
+        // uploads never leak an orphaned 'uploading' attempt in upload_attempts.
+        if (accountRow.provider !== 's3' || deps.settings.get('security.encryptChunks') === true) {
+          res.json({ mode: 'proxy' });
+          return;
+        }
         // attempt row FIRST (crash-recovery anchor, same as the proxy path);
         // a 429 account_busy is thrown before any durable state changes
         const begun = deps.uploads.beginAttempt({
@@ -489,10 +495,6 @@ export function uploadsRouter(deps: {
         });
         attemptObjectKey = begun.objectKey;
         attemptAccountId = allocation.provider_account_id;
-        if (accountRow.provider !== 's3' || deps.settings.get('security.encryptChunks') === true) {
-          res.json({ mode: 'proxy' });
-          return;
-        }
         const rootId = await deps.uploads.ensureOrCreateRoot(accountRow.id);
         const bundle = deps.uploads.loadBundleFor(accountRow.id);
         if (!isS3Bundle(bundle)) throw new UploadError('account_needs_reauth', 409);

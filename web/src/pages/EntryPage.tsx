@@ -440,10 +440,14 @@ function SetupForm({ e, serverUnreachable, onDone }: { e: EntryStrings; serverUn
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     if (busy) return;
+    if (password !== confirm) {
+      setError('Passwords do not match.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const { status, data } = await api.setup(password);
+      const { status, data } = await api.setup(password, confirm);
       if (status === 201) {
         setPassword('');
         setConfirm('');

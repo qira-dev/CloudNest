@@ -1,4 +1,23 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import type { SettingsService } from '../settings/settings-service.js';
+import { isPrivateOrReservedIp } from '../routes/settings.js';
+
+async function isSafePublicWebhookUrl(raw: string): Promise<boolean> {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false;
+    }
+    if (net.isIP(host) !== 0) return !isPrivateOrReservedIp(host);
+    const records = await dns.lookup(host, { all: true });
+    return records.length > 0 && !records.some((r) => isPrivateOrReservedIp(r.address));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Multi-channel DevOps Alerting Service.
@@ -71,9 +90,13 @@ export class AlertService {
   }
 
   private async sendWebhook(url: string, payload: AlertPayload, timestamp: string): Promise<ChannelReceipt> {
+    if (!(await isSafePublicWebhookUrl(url))) {
+      return { channel: 'webhook', ok: false, error: 'Blocked private or invalid webhook host' };
+    }
     try {
       const res = await fetch(url, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'CloudNest-Alerts/1.0' },
         body: JSON.stringify({
           source: 'cloudnest',
@@ -98,10 +121,14 @@ export class AlertService {
   }
 
   private async sendDiscord(url: string, payload: AlertPayload, timestamp: string): Promise<ChannelReceipt> {
+    if (!(await isSafePublicWebhookUrl(url))) {
+      return { channel: 'discord', ok: false, error: 'Blocked private or invalid webhook host' };
+    }
     const color = payload.severity === 'critical' ? 0xdc2626 : payload.severity === 'warning' ? 0xf59e0b : 0x2563eb;
     try {
       const res = await fetch(url, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: 'CloudNest Alerts',
@@ -134,15 +161,15 @@ export class AlertService {
 
   private async sendTelegram(botToken: string, chatId: string, payload: AlertPayload): Promise<ChannelReceipt> {
     const icon = payload.severity === 'critical' ? '🚨' : payload.severity === 'warning' ? '⚠️' : 'ℹ️';
-    const text = `${icon} *CloudNest — ${payload.title}*\n${payload.message}\nEvent: \`${payload.event}\``;
+    const text = `${icon} CloudNest — ${payload.title}\n${payload.message}\nEvent: ${payload.event}`;
     try {
       const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
         method: 'POST',
+        redirect: 'manual',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
           text,
-          parse_mode: 'Markdown',
         }),
         signal: AbortSignal.timeout(DISPATCH_TIMEOUT_MS),
       });
