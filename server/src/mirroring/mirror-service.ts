@@ -9,6 +9,7 @@ import { PROVIDER_UPLOAD_READY, compareProviderChecksum } from '../uploads/uploa
 import { globalDownloadBudget, type MemoryBudget } from '../downloads/memory-budget.js';
 import { getAdapter } from '../providers/registry.js';
 import { loadValidAccountBundle } from '../providers/auth-refresh.js';
+import { CHUNK_ENCRYPTION_ALG, CHUNK_ENVELOPE_OVERHEAD, decryptChunkEnvelope } from '../uploads/chunk-crypto.js';
 import { ProviderError, type AccountTier } from '../providers/types.js';
 import type { CredentialsStore } from '../providers/credentials-store.js';
 import { recordProviderCall, recordProviderBytes } from '../metrics/provider-metrics.js';
@@ -213,11 +214,14 @@ export class MirrorService {
     return best?.accountId ?? null;
   }
 
-  /** Read one source copy fully, verifying size + SHA-256 while HOLDING the budget. */
+  /** Read one source copy fully, verifying size + GCM tag (if encrypted) + SHA-256 while HOLDING the budget. */
   private async readVerifiedSource(
     source: ActivePlacementRow,
+    fileId: string,
+    chunkIndex: number,
     expectedSha256: string,
     expectedBytes: number,
+    encryptionAlg: string | null,
   ): Promise<{ bytes: Buffer; release: () => void }> {
     const account = this.providerQ.getAccount.get(source.provider_account_id) as
       | { id: string; provider: string } | undefined;
@@ -228,7 +232,10 @@ export class MirrorService {
     if (!valid) throw new MirrorError('account_needs_reauth', 409);
     const { bundle, appConfig } = valid;
 
-    const release = await this.budget.acquire(expectedBytes);
+    const isEncrypted = encryptionAlg === CHUNK_ENCRYPTION_ALG;
+    const expectedRemoteBytes = isEncrypted ? expectedBytes + CHUNK_ENVELOPE_OVERHEAD : expectedBytes;
+
+    const release = await this.budget.acquire(expectedRemoteBytes);
     try {
       const out = await adapter.downloadObjectStream(bundle, source.remote_object_id, appConfig);
       const parts: Buffer[] = [];
@@ -236,18 +243,27 @@ export class MirrorService {
       for await (const piece of out.stream) {
         const buf = Buffer.isBuffer(piece) ? piece : Buffer.from(piece as unknown as Uint8Array);
         received += buf.length;
-        if (received > expectedBytes) throw new MirrorError('chunk_hash_mismatch', 502);
+        if (received > expectedRemoteBytes) throw new MirrorError('chunk_hash_mismatch', 502);
         parts.push(buf);
       }
-      const payload = Buffer.concat(parts);
-      if (payload.length !== expectedBytes) throw new MirrorError('chunk_hash_mismatch', 502);
-      const digest = crypto.createHash('sha256').update(payload).digest('hex');
+      const rawPayload = Buffer.concat(parts);
+      if (rawPayload.length !== expectedRemoteBytes) throw new MirrorError('chunk_hash_mismatch', 502);
+      const plaintext = isEncrypted
+        ? (() => {
+            try {
+              return decryptChunkEnvelope(this.store.getKey().key, fileId, chunkIndex, rawPayload);
+            } catch {
+              throw new MirrorError('chunk_hash_mismatch', 502);
+            }
+          })()
+        : rawPayload;
+      if (plaintext.length !== expectedBytes) throw new MirrorError('chunk_hash_mismatch', 502);
+      const digest = crypto.createHash('sha256').update(plaintext).digest('hex');
       if (digest !== expectedSha256) throw new MirrorError('chunk_hash_mismatch', 502);
       recordProviderCall(account.provider, true, null);
-      recordProviderBytes(account.provider, 'down', payload.length);
-      // the caller owns `release`: the bytes stay resident until the target
-      // upload finishes, exactly like a download prefetch holds its reservation
-      return { bytes: payload, release };
+      recordProviderBytes(account.provider, 'down', rawPayload.length);
+      // return rawPayload so encrypted chunks stay encrypted on the mirror target too
+      return { bytes: rawPayload, release };
     } catch (err) {
       recordProviderCall(account.provider, false, err instanceof ProviderError ? err.safeCode : null);
       release();
@@ -279,7 +295,7 @@ export class MirrorService {
 
     for (let chunkIndex = 0; chunkIndex < job.chunks_total; chunkIndex++) {
       const chunk = this.q.getChunk.get(file.id, chunkIndex) as
-        | { id: string; size_bytes: number; sha256: string; offset_bytes: number } | undefined;
+        | { id: string; size_bytes: number; sha256: string; offset_bytes: number; encryption_alg?: string | null } | undefined;
       if (!chunk) {
         failed++;
         firstError ??= 'chunk_missing';
@@ -341,7 +357,7 @@ export class MirrorService {
     jobId: string,
     file: FileRow,
     chunkIndex: number,
-    chunk: { id: string; size_bytes: number; sha256: string; offset_bytes: number },
+    chunk: { id: string; size_bytes: number; sha256: string; offset_bytes: number; encryption_alg?: string | null },
   ): Promise<void> {
     const sources = this.sourceCandidates(chunk.id);
     if (sources.length === 0) throw new MirrorError('source_unavailable', 409);
@@ -394,11 +410,19 @@ export class MirrorService {
       const targetAppConfig = targetValid.appConfig;
 
       // verified bytes: try each source copy in order until one verifies
+      const isEncrypted = chunk.encryption_alg === CHUNK_ENCRYPTION_ALG;
       let bytes: Buffer | null = null;
       let lastError: unknown = null;
       for (const source of sources) {
         try {
-          const read = await this.readVerifiedSource(source, chunk.sha256, chunk.size_bytes);
+          const read = await this.readVerifiedSource(
+            source,
+            file.id,
+            chunkIndex,
+            chunk.sha256,
+            chunk.size_bytes,
+            chunk.encryption_alg ?? null,
+          );
           bytes = read.bytes;
           releaseBudget = read.release;
           break;
@@ -410,28 +434,33 @@ export class MirrorService {
         throw lastError instanceof Error ? lastError : new MirrorError('source_unavailable', 409);
       }
 
-      const ref = await targetAdapter.uploadObjectStream(targetBundle, {
-        rootId,
-        objectKey,
-        name: objectKey,
-        readable: Readable.from(bytes),
-        sizeBytes: chunk.size_bytes,
-      });
+      const ref = await targetAdapter.uploadObjectStream(
+        targetBundle,
+        {
+          rootId,
+          objectKey,
+          name: objectKey,
+          readable: Readable.from(bytes),
+          sizeBytes: bytes.length,
+        },
+        targetAppConfig,
+      );
       recordProviderCall(target.provider, true, null);
       recordProviderBytes(target.provider, 'up', bytes.length);
 
       const commitTxn = this.db.transaction(() => {
         this.q.markAttemptCommitted.run(new Date().toISOString(), attemptId);
         // B6 honesty, unchanged: a comparable checksum that MATCHES earns
-        // 'verified'; anything else stays 'uploaded'
+        // 'verified'; anything else stays 'uploaded' (encrypted chunks skip
+        // plaintext-vs-ciphertext comparison and verify via GCM tag on read)
         this.insertMirrorPlacement.run({
           id: crypto.randomUUID(), chunk_id: chunk.id, provider_account_id: targetAccountId,
           remote_object_id: ref.remoteObjectId, remote_object_key: objectKey,
-          state: compareProviderChecksum(ref.providerChecksum, chunk.sha256) === 'match'
+          state: !isEncrypted && compareProviderChecksum(ref.providerChecksum, chunk.sha256) === 'match'
             ? 'verified'
             : 'uploaded',
-          provider_checksum_type: ref.providerChecksum?.type ?? null,
-          confirmed_size_bytes: ref.sizeBytes ?? chunk.size_bytes,
+          provider_checksum_type: isEncrypted ? null : (ref.providerChecksum?.type ?? null),
+          confirmed_size_bytes: ref.sizeBytes ?? bytes!.length,
           created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         });
         this.q.markAllocationUploadedPendingQuota.run(new Date().toISOString(), allocationId);
