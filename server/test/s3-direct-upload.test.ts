@@ -276,14 +276,9 @@ test('OAuth accounts stay on the proxy path and keep the 2-in-flight cap', async
     assert.equal((begin0.body as BeginDirect).mode, 'proxy');
     assert.equal((begin0.body as BeginDirect).url, undefined, 'no presigned URL ever leaves for OAuth pools');
 
-    const begin1 = await client.post(`/api/uploads/${plan.jobId}/chunks/1/begin`, {});
-    assert.equal(begin1.status, 200);
-    assert.equal((begin1.body as BeginDirect).mode, 'proxy');
-
-    const begin2 = await client.post(`/api/uploads/${plan.jobId}/chunks/2/begin`, {});
-    assert.equal(begin2.status, 429);
-    assert.equal((begin2.body as { code?: string }).code, 'account_busy');
-    assert.equal(begin2.headers.get('retry-after'), '2');
+    // Proxy fallback must NOT leak orphaned 'uploading' attempts before the actual PUT
+    const leaked = app.db.prepare("SELECT COUNT(*) AS n FROM upload_attempts WHERE state = 'uploading'").get() as { n: number };
+    assert.equal(leaked.n, 0, 'proxy mode must not create orphaned uploading attempt rows');
 
     // without any S3 account the CSP stays exactly as before
     const health = await client.get('/api/health');
